@@ -234,6 +234,98 @@ def central_banks(mf: MarketFrame) -> list[dict]:
     return out
 
 
+# The levels the desk view can name: each region's main benchmarks and the
+# cross-asset markers.
+TECH_KEYS = ["spx", "ndx", "rut", "stoxx600", "ftse", "nky", "hsi", "shcomp",
+             "nifty", "ibov", "dxy", "gold", "wti", "btc"]
+
+
+def _streak(s: pd.Series) -> int:
+    """Sessions in a row the close has risen (+) or fallen (-)."""
+    n = 0
+    for x in np.sign(s.diff().dropna().values)[::-1]:
+        if x == 0 or (n and np.sign(n) != x):
+            break
+        n += int(x)
+    return n
+
+
+def technicals(mf: MarketFrame) -> list[dict]:
+    """50- and 200-session moving averages, the 52-week range and the run of
+    up or down sessions, from each instrument's own closes."""
+    out = []
+    for k in TECH_KEYS:
+        s = mf.closes(k)
+        if len(s) < 200 or k not in mf.snap.index:
+            continue
+        dec = max(int(mf.snap.at[k, "dec"]), 2)
+        last = float(s.iloc[-1])
+        ma50, ma200 = float(s.tail(50).mean()), float(s.tail(200).mean())
+        hi, lo = float(s.tail(252).max()), float(s.tail(252).min())
+        out.append({
+            "key": k, "name": str(mf.snap.at[k, "name"]), "last": round(last, dec),
+            "ma50": round(ma50, dec), "ma200": round(ma200, dec),
+            "vs_ma50_pct": round(100 * (last / ma50 - 1), 2),
+            "vs_ma200_pct": round(100 * (last / ma200 - 1), 2),
+            "ma50_above_ma200": ma50 > ma200,
+            "high52": round(hi, dec), "low52": round(lo, dec),
+            "from_high52_pct": round(100 * (last / hi - 1), 2),
+            "from_low52_pct": round(100 * (last / lo - 1), 2),
+            "streak_sessions": _streak(s),
+        })
+    return out
+
+
+# Each index's currency: the FX key, and True when it is quoted USD/xxx.
+INDEX_FX = {
+    "sx5e": ("eurusd", False), "stoxx600": ("eurusd", False), "dax": ("eurusd", False),
+    "cac": ("eurusd", False), "ibex": ("eurusd", False), "mib": ("eurusd", False),
+    "aex": ("eurusd", False), "bel20": ("eurusd", False), "ftse": ("gbpusd", False),
+    "smi": ("usdchf", True), "omx": ("usdsek", True),
+    "nky": ("usdjpy", True), "hsi": ("usdhkd", True), "shcomp": ("usdcny", True),
+    "kospi": ("usdkrw", True), "sensex": ("usdinr", True), "nifty": ("usdinr", True),
+    "asx": ("audusd", False), "twii": ("usdtwd", True), "sti": ("usdsgd", True),
+    "jkse": ("usdidr", True), "klci": ("usdmyr", True), "nz50": ("nzdusd", False),
+    "ibov": ("usdbrl", True), "mexbol": ("usdmxn", True), "tsx": ("usdcad", True),
+    "bist": ("usdtry", True), "ta125": ("usdils", True), "jse": ("usdzar", True),
+}
+
+
+def usd_returns(mf: MarketFrame) -> list[dict]:
+    """Each index's session move in dollars: the local move compounded with
+    the currency's own move against the dollar that day. Only when both the
+    index and its currency printed for the session reported on."""
+    target = mf.asof.isoformat()
+    out = []
+    for k, (fx, inverted) in INDEX_FX.items():
+        c, f = mf.get(k, "chg"), mf.get(fx, "chg")
+        if (c is None or f is None or mf.snap.at[k, "date"] != target
+                or mf.snap.at[fx, "date"] != target):
+            continue
+        # A rise in USD/xxx is a fall in xxx: 1 / (1 + f) - 1.
+        ccy = (100 / (1 + f / 100) - 100) if inverted else f
+        out.append({"key": k, "name": str(mf.snap.at[k, "name"]),
+                    "chg_local": round(c, 3), "ccy_chg": round(ccy, 3),
+                    "chg_usd": round(((1 + c / 100) * (1 + ccy / 100) - 1) * 100, 3)})
+    return out
+
+
+def factor_spreads(mf: MarketFrame) -> list[dict]:
+    """Equal weight against cap weight, value against growth: the difference
+    in their returns, in percentage points, over the session, one month and
+    the year to date."""
+    out = []
+    for name, a, b in (("S&P 500 equal weight minus S&P 500", "rsp", "spx"),
+                       ("Russell 1000 Value minus Growth", "iwd", "iwf")):
+        row = {"name": name}
+        for f in ("chg", "m1", "ytd"):
+            x, y = mf.get(a, f), mf.get(b, f)
+            row[f] = round(x - y, 3) if x is not None and y is not None else None
+        if any(row[f] is not None for f in ("chg", "m1", "ytd")):
+            out.append(row)
+    return out
+
+
 def fact_pack(mf: MarketFrame) -> dict:
     """The verified facts handed to the writer. Nothing else is admissible.
 
@@ -255,7 +347,7 @@ def fact_pack(mf: MarketFrame) -> dict:
         return rows
 
     blocks = {name: blk(name) for name in (
-        "us_equity", "sectors", "europe", "apac", "americas", "emea", "curve",
+        "us_equity", "sectors", "factors", "europe", "apac", "americas", "emea", "curve",
         "breakevens", "sovereigns", "credit", "fx", "commodities", "volatility",
         "digital")}
     off = sorted(r["key"] for rows in blocks.values() for r in rows if r["off_session"])
@@ -268,9 +360,12 @@ def fact_pack(mf: MarketFrame) -> dict:
         "movers": movers(mf),
         "extremes": fresh_extremes(mf),
         "us_equity": blocks["us_equity"], "sectors": blocks["sectors"],
+        "factors": blocks["factors"], "factor_spreads": factor_spreads(mf),
+        "technicals": technicals(mf),
         "europe": blocks["europe"], "apac": blocks["apac"],
         "americas": blocks["americas"], "emea": blocks["emea"],
         "global_equities": global_equities(mf),
+        "usd_returns": usd_returns(mf),
         "spx_correlation_60d": spx_correlation(mf),
         "treasury_curve": blocks["curve"], "breakevens": blocks["breakevens"],
         "global_sovereigns": blocks["sovereigns"],

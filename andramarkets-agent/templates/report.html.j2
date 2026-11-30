@@ -4,10 +4,11 @@
 <style>{{ css }}</style></head><body>
 
 {# density: wide (6 col) · mid (4 col) · slim (3 col) #}
-{% macro tbl(rows, head="Instrument", density="wide") -%}
-{% set nc = {"wide":6,"mid":4,"slim":3}[density] %}
+{# usd: adds the session change in dollars (rows carrying chg_usd) #}
+{% macro tbl(rows, head="Instrument", density="wide", usd=False) -%}
+{% set nc = {"wide":6,"mid":4,"slim":3}[density] + (1 if usd else 0) %}
 <table><thead><tr>
-  <th>{{ head }}</th><th>Close</th><th>1D</th>
+  <th>{{ head }}</th><th>Close</th><th>1D</th>{% if usd %}<th>1D USD</th>{% endif %}
   {% if density == "wide" %}<th>1W</th><th>1M</th>{% endif %}
   {% if density != "slim" %}<th>YTD</th>{% endif %}
 </tr></thead><tbody>
@@ -17,6 +18,7 @@
     <td>{{ r.name }}</td>
     <td>{{ r.last | lvl(r.dec, r.unit) }}</td>
     <td class="{{ r.chg | dir }}">{{ r.chg | chg(r.unit) }}</td>
+    {% if usd %}<td class="{{ r.chg_usd | dir }}">{{ r.chg_usd | chg }}</td>{% endif %}
     {% if density == "wide" %}
     <td class="{{ r.w1 | dir }}">{{ r.w1 | chg(r.unit) }}</td>
     <td class="{{ r.m1 | dir }}">{{ r.m1 | chg(r.unit) }}</td>
@@ -153,6 +155,19 @@
     <div class="g-11">
       <div>
         {{ tbl(t.us_equity, "Index", "mid") }}
+        {% if t.factors %}
+        <h4>Style and factors</h4>
+        {{ tbl(t.factors, "ETF", "mid") }}
+        {% if factor_spreads %}
+        <table style="margin-top:2mm"><thead><tr><th>Spread</th><th>1D</th><th>1M</th><th>YTD</th></tr></thead><tbody>
+        {% for f in factor_spreads %}<tr><td>{{ f.name | replace(" minus S&P 500", " vs cap weight") | replace("Russell 1000 Value minus Growth", "Value vs growth") | replace("S&P 500 equal weight", "Equal weight") }}</td>
+          <td class="{{ f.chg | dir }}">{{ f.chg | pp }}</td><td class="{{ f.m1 | dir }}">{{ f.m1 | pp }}</td>
+          <td class="{{ f.ytd | dir }}">{{ f.ytd | pp }}</td></tr>{% endfor %}
+        </tbody></table>{% endif %}
+        {% endif %}
+      </div>
+      <div>
+        {{ exh(3, "S&P 500 sectors, session change", ex.sectors, "Percent change. Source: Andra Markets.") }}
         <h4>Market breadth</h4>
         <figure><img src="{{ ex.breadth }}" alt="">
           <div class="ex-src">Watchlist universe. Cross-sectional dispersion {{ breadth.dispersion | num(2) }} pp.</div></figure>
@@ -160,11 +175,8 @@
           <h4 class="t">Rotation</h4>
           <p style="font-size:7.2pt">{{ rotation }}</p>
         </div>
-      </div>
-      <div>
-        {{ exh(3, "S&P 500 sectors, session change", ex.sectors, "Percent change. Source: Andra Markets.") }}
         <div style="margin-top:3mm">
-          {% for p in n.equities.split("\n\n") %}<p>{{ p }}</p>{% endfor %}
+        {% for p in n.equities.split("\n\n") %}<p>{{ p }}</p>{% endfor %}
         </div>
       </div>
     </div>
@@ -195,7 +207,7 @@
   <div class="section first" style="margin-top:0">
     {{ sec("6.0", "Europe", "Euro area · UK · Switzerland · Nordics") }}
     <div class="g-11">
-      <div>{{ tbl(t.europe, "Index", "wide") }}</div>
+      <div>{{ tbl(t.europe, "Index", "wide", usd=True) }}</div>
       <div>{% for p in n.europe.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
     </div>
   </div>
@@ -203,7 +215,7 @@
   <div class="section">
     {{ sec("7.0", "Asia-Pacific", "Japan · Greater China · India · Southeast Asia · Australasia") }}
     <div class="g-11">
-      <div>{{ tbl(t.apac, "Index", "wide") }}</div>
+      <div>{{ tbl(t.apac, "Index", "wide", usd=True) }}</div>
       <div>{% for p in n.asia.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
     </div>
   </div>
@@ -214,8 +226,8 @@
   <div class="section first" style="margin-top:0">
     {{ sec("8.0", "Americas and emerging EMEA", "Canada · Latin America · Turkey · Israel · South Africa") }}
     <div class="g-2">
-      <div>{{ tbl(t.americas, "Americas", "wide") }}</div>
-      <div>{{ tbl(t.emea, "Emerging EMEA", "wide") }}</div>
+      <div>{{ tbl(t.americas, "Americas", "wide", usd=True) }}</div>
+      <div>{{ tbl(t.emea, "Emerging EMEA", "wide", usd=True) }}</div>
     </div>
     <div class="g-2" style="margin-top:3mm">
       <div>{% if ex.world_ytd %}{{ exh(4, "World equity indices, year to date", ex.world_ytd,
@@ -354,8 +366,25 @@
     </div>
   </div>
 
+  {% if levels %}
   <div class="section">
-    {{ sec("16.0", "Desk view") }}
+    {{ sec("16.0", "Technical levels", "Moving averages and 52-week range") }}
+    <table><thead><tr><th>Instrument</th><th>Close</th><th>50-day avg</th><th>vs 50d</th>
+      <th>200-day avg</th><th>vs 200d</th><th>From 52w high</th><th>From 52w low</th><th>Streak</th></tr></thead><tbody>
+    {% for r in levels %}<tr><td>{{ r.name }}</td><td>{{ r.last | num(r.dec) }}</td>
+      <td>{{ r.ma50 | num(r.dec) }}</td><td class="{{ r.vs_ma50_pct | dir }}">{{ r.vs_ma50_pct | chg }}</td>
+      <td>{{ r.ma200 | num(r.dec) }}</td><td class="{{ r.vs_ma200_pct | dir }}">{{ r.vs_ma200_pct | chg }}</td>
+      <td class="{{ r.from_high52_pct | dir }}">{{ r.from_high52_pct | chg }}</td>
+      <td class="{{ r.from_low52_pct | dir }}">{{ r.from_low52_pct | chg }}</td>
+      <td class="{{ r.streak_sessions | dir }}">{{ "%+d" | format(r.streak_sessions) if r.streak_sessions else "0" }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p style="font-size:6.2pt;color:var(--muted);margin-top:1.5mm">Averages of the last 50 and 200 closes;
+      the 52-week range over the last 252. Streak: sessions in a row the close rose (+) or fell (-).</p>
+  </div>
+  {% endif %}
+
+  <div class="section">
+    {{ sec("17.0", "Desk view") }}
     <div class="g-11">
       <div>{% for p in n.desk_view.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
       <div class="panel">
@@ -369,19 +398,22 @@
 
   {% if calendar %}
   <div class="section">
-    {{ sec("17.0", "Calendar", "Next session · all times ET") }}
+    {{ sec("18.0", "Calendar", "Up to the next session · all times ET") }}
+    {# The site's calendar has a region and no consensus; calendar.json the reverse. #}
+    {% set cons = calendar | selectattr("consensus") | list %}
     <div class="cal">
-      <div class="cal-row cal-head"><span>Time</span><span>Release</span><span>Consensus</span><span>Prior</span></div>
+      <div class="cal-row cal-head" style="grid-template-columns:30mm 1fr 22mm 22mm"><span>Time</span><span>Release</span>
+        <span>{{ "Consensus" if cons else "Region" }}</span><span>Prior</span></div>
       {% for c in calendar %}
-      <div class="cal-row"><span class="t">{{ c.time }}</span><span>{{ c.event }}</span>
-        <span>{{ c.consensus }}</span><span>{{ c.prior }}</span></div>
+      <div class="cal-row" style="grid-template-columns:30mm 1fr 22mm 22mm"><span class="t">{{ c.day ~ " · " if c.day }}{{ c.time }}</span><span>{{ c.event }}</span>
+        <span>{{ c.consensus if cons else c.region }}</span><span>{{ c.prior }}</span></div>
       {% endfor %}
     </div>
   </div>
   {% endif %}
 
   <div class="section">
-    {{ sec("18.0", "Methodology") }}
+    {{ sec("19.0", "Methodology") }}
     <p style="font-size:6.8pt">Levels are official closing prices for the session
     shown. Equity, currency and commodity moves are percent changes on the prior
     close; rates and breakevens are quoted in basis points. The cross-asset risk
@@ -392,10 +424,14 @@
     region's benchmarks that printed for the session; markets closed that day
     are named and left out. Index moves are in local currency. Policy rates are
     from the Federal Reserve, the ECB and the BIS central bank policy rates
-    dataset. The German, UK, Japanese and Canadian 10-year yields are the
-    Bundesbank's fitted yield, the Bank of England's nominal par yield and the
-    benchmark yields published by Japan's Ministry of Finance and the Bank of
-    Canada.
+    dataset. The German, UK, Japanese, Spanish and Canadian 10-year yields are
+    the Bundesbank's fitted yield, the Bank of England's nominal par yield, the
+    benchmark yield published by Japan's Ministry of Finance, the Banco de
+    Espa&ntilde;a's secondary market yield and the Bank of Canada's benchmark yield.
+    Dollar returns compound each index's local move with its currency's move
+    against the dollar on the same day. Style and factor moves are those of
+    the benchmark ETFs. Moving averages are of the instrument's own last 50
+    and 200 closes. The calendar is Andra Markets' own, from its website.
     Every figure in the text passes an automated trace check against the closing
     database before the note is released.
     {% if missing_series %} {{ missing_series }} series had no print this session
@@ -405,6 +441,8 @@
     their change is measured against the print before it.{% endif %}</p>
   </div>
 
+  {# The disclaimer and the folio travel together: never a folio alone. #}
+  <div style="break-inside:avoid">
   <div class="legal">
     <b>Disclaimer.</b> This document is produced by Andra Markets for information
     only. It is not investment advice, a personal recommendation, or an offer or
@@ -419,5 +457,6 @@
     the automated figure check. Review the flagged sections before distribution.{% endif %}
   </div>
   {{ foot(pages) }}
+  </div>
 </div>
 </body></html>

@@ -38,6 +38,9 @@ class MarketFrame:
     asof: dt.date
     missing: list[str]
     stale: list[str] = dc_field(default_factory=list)
+    # The closes as printed, before any forward fill. None for frames built
+    # without one (the demo, whose closes have no gaps to fill).
+    raw: pd.DataFrame | None = None
 
     def block(self, name: str) -> pd.DataFrame:
         keys = [i.key for i in BLOCKS[name] if i.key in self.snap.index]
@@ -56,6 +59,12 @@ class MarketFrame:
 
     def series(self, key: str, n: int = 120) -> pd.Series:
         return self.px[key].dropna().tail(n)
+
+    def closes(self, key: str) -> pd.Series:
+        """The instrument's own sessions only: the forward fill that joins
+        markets with different holidays would add days that never traded."""
+        f = self.px if self.raw is None else self.raw
+        return f[key].dropna() if key in f.columns else pd.Series(dtype=float)
 
 
 def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
@@ -186,11 +195,20 @@ MOF_URLS = ("https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/"
             "jgbcme.csv")
 
 
+BDE_MONTHS = {"ENE": "Jan", "FEB": "Feb", "MAR": "Mar", "ABR": "Apr", "MAY": "May",
+              "JUN": "Jun", "JUL": "Jul", "AGO": "Aug", "SEP": "Sep", "OCT": "Oct",
+              "NOV": "Nov", "DIC": "Dec"}
+
+
 def _get(url: str) -> str:
     import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=90) as r:
-        return r.read().decode("utf-8-sig", errors="replace")
+        body = r.read()
+    try:
+        return body.decode("utf-8-sig")
+    except UnicodeDecodeError:       # the Banco de Espana writes Latin-1
+        return body.decode("latin-1")
 
 
 def _rows(text: str, sep: str, date_re: str, fmt: str, col: int = 1,
@@ -229,6 +247,15 @@ def _official_one(ticker: str, start: dt.date, end: dt.date) -> pd.Series:
         head = next(ln for ln in txt.splitlines() if ln.startswith("Date,"))
         s = _rows(txt, ",", r"\d{4}/\d{1,2}/\d{1,2}", "%Y/%m/%d",
                   col=head.split(",").index(code))
+    elif src == "bde":    # Banco de Espana, one table's CSV, Spanish months
+        table, serie = code.split("/", 1)
+        txt = _get("https://www.bde.es/webbe/es/estadisticas/compartido/datos/csv/"
+                   f"{table}.csv")
+        for es, en in BDE_MONTHS.items():
+            txt = txt.replace(f" {es} ", f" {en} ")
+        head = next(ln for ln in txt.splitlines() if serie in ln)
+        col = [c.strip().strip('"') for c in head.split(",")].index(serie)
+        s = _rows(txt, ",", r"\d{2} \w{3} \d{4}", "%d %b %Y", col=col)
     elif src == "boc":    # Bank of Canada Valet
         txt = _get(f"https://www.bankofcanada.ca/valet/observations/{code}/csv"
                    f"?start_date={start.isoformat()}")
@@ -318,7 +345,8 @@ def load(asof: dt.date | None = None) -> MarketFrame:
     if stale:
         log.warning("%d series had no print for %s and are quoted at their last "
                     "close: %s", len(stale), asof, ", ".join(stale[:12]))
-    return MarketFrame(px=px, snap=snap, asof=asof, missing=missing, stale=stale)
+    return MarketFrame(px=px, snap=snap, asof=asof, missing=missing, stale=stale,
+                       raw=raw)
 
 
 def _stale(raw: pd.DataFrame, asof: dt.date) -> list[str]:

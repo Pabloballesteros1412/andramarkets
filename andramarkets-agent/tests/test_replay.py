@@ -141,7 +141,7 @@ def test_replay_of_an_archive_from_before_global_coverage(tmp_path, monkeypatch)
     src.mkdir()
     facts = fact_pack(synthetic_frame(dt.date(2026, 10, 21)))
     for k in replay.ADDED:
-        facts.pop(k)
+        facts.pop(k, None)
     (src / "facts_20261021_r1.json").write_text(json.dumps(facts, default=str))
     (src / "note_20261021_r1.json").write_text(json.dumps(demo_note().content))
     stamp, _ = _replay_into(src, tmp_path / "out", monkeypatch)

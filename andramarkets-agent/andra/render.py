@@ -20,8 +20,9 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import charts
 from .analytics import (breadth, central_banks, cross_correlation, curve,
-                        global_equities, horizon_matrix, movers, risk_barometer,
-                        sovereign_spreads, spx_correlation)
+                        factor_spreads, global_equities, horizon_matrix, movers,
+                        risk_barometer, sovereign_spreads, spx_correlation,
+                        technicals, usd_returns)
 from .universe import BLOCKS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,6 +56,14 @@ def f_bp(v):
     return f"{sign}{f_num(abs(v), 1)} bp"
 
 
+def f_pp(v):
+    """A difference between two returns, in percentage points."""
+    if v is None or v != v:
+        return "n/a"
+    sign = "+" if v >= 0 else MINUS
+    return f"{sign}{f_num(abs(v), 2)} pp"
+
+
 def f_lvl(v, dec=2, unit="px"):
     if v is None or v != v:
         return "n/a"
@@ -71,7 +80,7 @@ def _env() -> Environment:
     env = Environment(loader=FileSystemLoader(str(TPL)),
                       autoescape=select_autoescape(["html"]),
                       trim_blocks=True, lstrip_blocks=True)
-    env.filters.update(num=f_num, chg=f_chg, bp=f_bp, lvl=f_lvl, dir=f_dir)
+    env.filters.update(num=f_num, chg=f_chg, bp=f_bp, pp=f_pp, lvl=f_lvl, dir=f_dir)
     return env
 
 
@@ -335,6 +344,12 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
         rotation = "No sector detail available in this edition."
 
     snap = mf.snap.reset_index().to_dict("records") if not mf.snap.empty else []
+    usd = {r["key"]: r["chg_usd"] for r in
+           (facts.get("usd_returns", []) if given else usd_returns(mf))}
+
+    def rows(block: str) -> list[dict]:
+        """A block's rows, each index with its session change in dollars."""
+        return [{**r, "chg_usd": usd.get(r["key"])} for r in mf.rows(block)]
     fx, cmd = mf.rows("fx"), mf.rows("commodities")
 
     hero = _hero(mf, bar)
@@ -358,6 +373,10 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
         "banks": facts.get("central_banks", []) if given else central_banks(mf),
         "spreads": facts.get("sovereign_spreads", []) if given else sovereign_spreads(mf),
         "spx_corr": facts.get("spx_correlation_60d", {}) if given else spx_correlation(mf),
+        "levels": [{**r, "dec": max(int(mf.snap.at[r["key"], "dec"]), 2)
+                    if r["key"] in mf.snap.index else 2}
+                   for r in (facts.get("technicals", []) if given else technicals(mf))],
+        "factor_spreads": facts.get("factor_spreads", []) if given else factor_spreads(mf),
         "slopes": [{"name": k, "bp": v["bp"], "delta": v["delta"]}
                    for k, v in cur.items() if isinstance(v, dict) and "bp" in v],
         "curve_note": _curve_note(cur),
@@ -370,7 +389,8 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
         "ribbon_li": {"dark": ex.get("ribbon_li_dark", ""),
                       "light": ex.get("ribbon_li_light", ""),
                       "width": 8 * 1200, "height": 620},
-        "calendar": calendar or [],
+        "calendar": [{**c, "day": (dt.date.fromisoformat(c["date"]).strftime("%a %-d %b")
+                              if c.get("date") else "")} for c in calendar or []],
         "missing_series": len(mf.missing),
         "stale_series": len(getattr(mf, "stale", [])),
         "ex": ex,
@@ -378,8 +398,9 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
             "summary_equity": [r for r in snap if r.get("summary") == "equity"],
             "summary_macro": [r for r in snap if r.get("summary") == "macro"],
             "us_equity": mf.rows("us_equity"),
-            "europe": mf.rows("europe"), "apac": mf.rows("apac"),
-            "americas": mf.rows("americas"), "emea": mf.rows("emea"),
+            "europe": rows("europe"), "apac": rows("apac"),
+            "americas": rows("americas"), "emea": rows("emea"),
+            "factors": mf.rows("factors"),
             "curve": mf.rows("curve"), "breakevens": mf.rows("breakevens"),
             "sovereigns": mf.rows("sovereigns"), "credit": mf.rows("credit"),
             "fx": fx, "fx_top": fx[:6],
