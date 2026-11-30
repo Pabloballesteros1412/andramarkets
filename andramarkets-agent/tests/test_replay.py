@@ -50,7 +50,8 @@ def test_archived_frame_gives_back_the_archived_figures():
 
 def test_history_sections_are_carried_from_the_archive():
     facts = fact_pack(replay.archived_frame(FACTS))
-    assert replay.carry_over(facts, FACTS) == list(replay.CARRIED)
+    assert replay.carry_over(facts, FACTS) == [k for k in replay.CARRIED if k in FACTS]
+    assert "spx_correlation_60d" not in facts  # predates it: not recomputed
     assert facts["risk_barometer"]["score"] == 0.38
     assert facts["breadth"]["advancers"] == 14
 
@@ -128,3 +129,21 @@ def test_replay_end_to_end_on_an_archived_day(tmp_path, monkeypatch):
     note = json.loads((tmp_path / "out" / f"note_{stamp}.json").read_text())
     if old.get("note"):
         assert note["headline"] == old["note"]["headline"]
+
+
+@needs_browser
+def test_replay_of_an_archive_from_before_global_coverage(tmp_path, monkeypatch):
+    """An archive written before the global sections existed replays without
+    them: nothing is added, and nothing is recomputed from three closes."""
+    from demo_fixture import demo_note, synthetic_frame
+    import datetime as dt
+    src = tmp_path / "input"
+    src.mkdir()
+    facts = fact_pack(synthetic_frame(dt.date(2026, 10, 21)))
+    for k in replay.ADDED:
+        facts.pop(k)
+    (src / "facts_20261021_r1.json").write_text(json.dumps(facts, default=str))
+    (src / "note_20261021_r1.json").write_text(json.dumps(demo_note().content))
+    stamp, _ = _replay_into(src, tmp_path / "out", monkeypatch)
+    new = json.loads((tmp_path / "out" / f"facts_{stamp}.json").read_text())
+    assert replay.compare(facts, new) == []

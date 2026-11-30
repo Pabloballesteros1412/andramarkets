@@ -5,7 +5,7 @@ editorial-grade typographic control (half-point rules, tabular figures, a
 millimetre grid) without leaving Python.
 
 Three deliverables per session:
-  - A4 research note, PDF
+  - A4 research note, PDF, 8 pages
   - LinkedIn document carousel, 8 pages at 1200 x 1500
   - The research note's own pages, rasterised one PNG per page
 """
@@ -19,8 +19,10 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import charts
-from .analytics import (breadth, cross_correlation, curve, horizon_matrix,
-                        movers, risk_barometer)
+from .analytics import (breadth, central_banks, cross_correlation, curve,
+                        global_equities, horizon_matrix, movers, risk_barometer,
+                        sovereign_spreads, spx_correlation)
+from .universe import BLOCKS
 
 ROOT = Path(__file__).resolve().parent.parent
 TPL = ROOT / "templates"
@@ -172,6 +174,31 @@ def build_exhibits(mf, tmp: str, facts=None) -> dict[str, str]:
                                                      p("cb_li"), 1200, 300,
                                                      colour="#FFFFFF", ghost="#6E6E6E"))
 
+    # --- global coverage: every benchmark ranked, and the 10-year sovereigns ---
+    keys = ["spx", "ndx", "rut"] + [i.key for b in ("europe", "apac", "americas", "emea")
+                                    for i in BLOCKS[b]]
+    world = mf.snap.loc[[k for k in keys if k in mf.snap.index]]
+    live = world[world["date"] == mf.asof.isoformat()]
+    if not live.empty:
+        ex["world"] = _b64(charts.bars_ranked(
+            live["name"].tolist(), live["chg"].tolist(), p("world"),
+            size=(3.15, 0.3 + 0.145 * len(live))))
+    ytd = world.dropna(subset=["ytd"])
+    if not ytd.empty:
+        ex["world_ytd"] = _b64(charts.bars_ranked(
+            ytd["name"].tolist(), ytd["ytd"].tolist(), p("world_ytd"),
+            size=(3.15, 0.3 + 0.145 * len(ytd))))
+    short = {"ust10y": "US", "bund10": "Germany", "gilt10": "UK",
+             "jgb10": "Japan", "cgb10": "Canada"}
+    sov = [k for k in short if k in mf.px.columns]
+    if len(sov) > 1:
+        lv = mf.px[sov].dropna().tail(120)
+        if len(lv) > 20:
+            ex["sovereigns"] = _b64(charts.line_rebased(
+                {short[k]: lv[k].values for k in sov},
+                [d.strftime("%d %b") for d in lv.index], p("sov"),
+                size=(3.15, 2.3), base_label="Percent", rebase=False))
+
     rows, cols, data = horizon_matrix(mf, ["spx", "ndx", "sx5e", "nky",
                                            "ust10y", "gold", "wti", "btc"])
     if rows:
@@ -290,6 +317,9 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
     the fact pack's, so the note prints exactly what the writer was given (a
     replay rebuilt from the archive carries them over from the archive)."""
     d = mf.asof
+    # A replay hands over its archived pack: a section it lacks (one that
+    # needs price history) stays out rather than being recomputed.
+    given = facts is not None
     facts = facts or {}
     bar = facts.get("risk_barometer") or risk_barometer(mf)
     cur = curve(mf)
@@ -320,10 +350,14 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
         "date_short": d.strftime("%d %b %Y"),
         "published": dt.datetime.now().strftime("%H:%M CET"),
         "edition": edition if isinstance(edition, str) else f"{edition:04d}",
-        "pages": 5,
+        "pages": 8,
         "barometer": bar,
         "breadth": facts.get("breadth") or breadth(mf),
         "movers": facts.get("movers") or movers(mf),
+        "world": facts.get("global_equities") or global_equities(mf),
+        "banks": facts.get("central_banks", []) if given else central_banks(mf),
+        "spreads": facts.get("sovereign_spreads", []) if given else sovereign_spreads(mf),
+        "spx_corr": facts.get("spx_correlation_60d", {}) if given else spx_correlation(mf),
         "slopes": [{"name": k, "bp": v["bp"], "delta": v["delta"]}
                    for k, v in cur.items() if isinstance(v, dict) and "bp" in v],
         "curve_note": _curve_note(cur),
@@ -344,8 +378,8 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
             "summary_equity": [r for r in snap if r.get("summary") == "equity"],
             "summary_macro": [r for r in snap if r.get("summary") == "macro"],
             "us_equity": mf.rows("us_equity"),
-            "europe": mf.rows("europe")[:8], "apac": mf.rows("apac")[:8],
-            "americas": mf.rows("americas")[:5],
+            "europe": mf.rows("europe"), "apac": mf.rows("apac"),
+            "americas": mf.rows("americas"), "emea": mf.rows("emea"),
             "curve": mf.rows("curve"), "breakevens": mf.rows("breakevens"),
             "sovereigns": mf.rows("sovereigns"), "credit": mf.rows("credit"),
             "fx": fx, "fx_top": fx[:6],
@@ -370,7 +404,18 @@ def _print_pdf(html: str, out: str, css_page: bool = True, **kw) -> str:
 
 
 def report_pdf(ctx: dict, out: str) -> str:
-    return _print_pdf(_env().get_template("report.html.j2").render(**ctx), out, format="A4")
+    """The text flows, so the page count is known only once printed: a note
+    that runs longer or shorter than ctx['pages'] is printed again with the
+    true count in its folio."""
+    import pymupdf
+    tpl = _env().get_template("report.html.j2")
+    _print_pdf(tpl.render(**ctx), out, format="A4")
+    with pymupdf.open(out) as doc:
+        n = len(doc)
+    if n != ctx["pages"]:
+        ctx["pages"] = n
+        _print_pdf(tpl.render(**ctx), out, format="A4")
+    return out
 
 
 def linkedin_pdf(ctx: dict, out: str) -> str:

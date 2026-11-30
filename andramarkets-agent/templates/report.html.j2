@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Andra Markets · US Market Close · {{ date_long }}</title>
+<title>Andra Markets · Global Markets Close · {{ date_long }}</title>
 <style>{{ css }}</style></head><body>
 
 {# density: wide (6 col) · mid (4 col) · slim (3 col) #}
@@ -47,7 +47,7 @@
 {% macro foot(p) -%}
 <div class="foot">
   <span>Andra Markets · Global Markets Research</span>
-  <span>US close · {{ date_short }}</span>
+  <span>Global close · {{ date_short }}</span>
   <span>{{ p }} of {{ pages }}</span>
 </div>
 {%- endmacro %}
@@ -60,7 +60,7 @@
     <div class="runhead-meta">Global Markets Research<br>Daily close · 4:00 pm ET</div>
   </div>
 
-  <div class="eyebrow"><b>US Market Close</b><span>{{ date_long }}</span><span>Edition {{ edition }}</span></div>
+  <div class="eyebrow"><b>Global Markets Close</b><span>{{ date_long }}</span><span>Edition {{ edition }}</span></div>
   <h1>{{ n.headline }}</h1>
   <p class="standfirst">{{ n.standfirst }}</p>
   <div class="byline"><span>Andra Markets Research Desk</span><span>Levels at official close · Published {{ published }}</span></div>
@@ -106,16 +106,50 @@
     </div>
   </div>
 
-  <div class="section">
-    {{ exh(1, "Regional equity performance, rebased", ex.regions,
-          "Rebased to 100 over the last 60 sessions. Source: Andra Markets.") }}
-  </div>
   </div>
 
 <!-- ============================================================= PAGE 2 -->
 <div class="page">
   <div class="section first" style="margin-top:0">
-    {{ sec("3.0", "US equities", "Indices and sector rotation") }}
+    {{ sec("3.0", "Global relay", "Asia-Pacific · Europe · Americas, in closing order") }}
+    {{ exh(1, "Regional equity performance, rebased", ex.regions,
+          "Rebased to 100 over the last 60 sessions. Source: Andra Markets.") }}
+    <table style="margin-top:3mm"><thead><tr><th>Region</th><th>Up / down</th><th>Avg 1D</th><th>Best</th><th>Worst</th></tr></thead><tbody>
+    {% for r in world.regions %}<tr><td>{{ r.region }}</td>
+      {% if r.indices %}
+      <td>{{ r.advancers }} / {{ r.decliners }}</td>
+      <td class="{{ r.average_chg | dir }}">{{ r.average_chg | chg }}</td>
+      <td>{{ r.best.name }} <span class="{{ r.best.chg | dir }}">{{ r.best.chg | chg }}</span></td>
+      <td>{{ r.worst.name }} <span class="{{ r.worst.chg | dir }}">{{ r.worst.chg | chg }}</span></td>
+      {% else %}<td colspan="4">No index printed this session</td>{% endif %}
+    </tr>{% endfor %}
+    </tbody></table>
+    {% set closed = world.regions | map(attribute="closed") | sum(start=[]) %}
+    <p style="font-size:6.4pt;color:var(--muted);margin-top:1.5mm">
+      {{ world.advancers }} of {{ world.advancers + world.decliners }} benchmarks
+      that moved closed higher.{% if closed %} Closed or not yet printed this
+      session: {{ closed | join(", ") }}.{% endif %}</p>
+    <div class="g-2" style="margin-top:3mm">
+      <div>{% if ex.world %}{{ exh(2, "World equity indices, session change", ex.world,
+            "Percent, local currency. Indices that printed this session. Source: Andra Markets.") }}{% endif %}</div>
+      <div>
+        {% for p in n.international.split("\n\n") %}<p>{{ p }}</p>{% endfor %}
+        {% if spx_corr %}
+        <div class="panel" style="margin-top:3mm">
+          <h4 class="t">S&amp;P 500 correlation with other regions</h4>
+          {% for k, v in spx_corr.items() %}<div class="kv"><span>{{ k }}</span><b>{{ v | num(2) }}</b></div>{% endfor %}
+          <p style="font-size:6.2pt;color:var(--muted);margin-top:1.5mm">Daily returns, trailing 60 sessions, same calendar day.</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  </div>
+
+<!-- ============================================================= PAGE 3 -->
+<div class="page">
+  <div class="section first" style="margin-top:0">
+    {{ sec("4.0", "US equities", "Indices and sector rotation") }}
     <div class="g-11">
       <div>
         {{ tbl(t.us_equity, "Index", "mid") }}
@@ -128,7 +162,7 @@
         </div>
       </div>
       <div>
-        {{ exh(2, "S&P 500 sectors, session change", ex.sectors, "Percent change. Source: Andra Markets.") }}
+        {{ exh(3, "S&P 500 sectors, session change", ex.sectors, "Percent change. Source: Andra Markets.") }}
         <div style="margin-top:3mm">
           {% for p in n.equities.split("\n\n") %}<p>{{ p }}</p>{% endfor %}
         </div>
@@ -137,7 +171,7 @@
   </div>
 
   <div class="section">
-    {{ sec("4.0", "Single stocks", "Largest moves in the watchlist") }}
+    {{ sec("5.0", "Single stocks", "Largest moves in the watchlist") }}
     <div class="g-2">
       <div><h4 class="t">Leaders</h4>
         <table><thead><tr><th>Stock</th><th>Close</th><th>1D</th><th>YTD</th></tr></thead><tbody>
@@ -154,36 +188,87 @@
     </div>
   </div>
 
-  <div class="section">
-    {{ sec("5.0", "International equities", "Europe · Asia-Pacific · Americas") }}
-    <div class="g-3">
-      <div>{{ tbl(t.europe, "Europe", "mid") }}</div>
-      <div>{{ tbl(t.apac, "Asia-Pacific", "mid") }}</div>
-      <div>{{ tbl(t.americas, "Americas", "mid") }}</div>
+  </div>
+
+<!-- ============================================================= PAGE 4 -->
+<div class="page">
+  <div class="section first" style="margin-top:0">
+    {{ sec("6.0", "Europe", "Euro area · UK · Switzerland · Nordics") }}
+    <div class="g-11">
+      <div>{{ tbl(t.europe, "Index", "wide") }}</div>
+      <div>{% for p in n.europe.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
     </div>
-    <div class="g-11" style="margin-top:4mm">
-      <div>{{ exh(3, "Cross-asset returns by horizon", ex.heatmap,
-            "Percent, except rates in basis points. Source: Andra Markets.") }}</div>
-      <div>{% for p in n.international.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
+  </div>
+
+  <div class="section">
+    {{ sec("7.0", "Asia-Pacific", "Japan · Greater China · India · Southeast Asia · Australasia") }}
+    <div class="g-11">
+      <div>{{ tbl(t.apac, "Index", "wide") }}</div>
+      <div>{% for p in n.asia.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
     </div>
   </div>
   </div>
 
-<!-- ============================================================= PAGE 3 -->
+<!-- ============================================================= PAGE 5 -->
 <div class="page">
   <div class="section first" style="margin-top:0">
-    {{ sec("6.0", "Rates", "Treasury curve and inflation expectations") }}
+    {{ sec("8.0", "Americas and emerging EMEA", "Canada · Latin America · Turkey · Israel · South Africa") }}
+    <div class="g-2">
+      <div>{{ tbl(t.americas, "Americas", "wide") }}</div>
+      <div>{{ tbl(t.emea, "Emerging EMEA", "wide") }}</div>
+    </div>
+    <div class="g-2" style="margin-top:3mm">
+      <div>{% if ex.world_ytd %}{{ exh(4, "World equity indices, year to date", ex.world_ytd,
+            "Percent, local currency. Source: Andra Markets.") }}{% endif %}</div>
+      <div>
+        {% for p in n.emerging.split("\n\n") %}<p>{{ p }}</p>{% endfor %}
+        <div style="margin-top:3mm">{{ exh(5, "Cross-asset returns by horizon", ex.heatmap,
+            "Percent, except rates in basis points. Source: Andra Markets.") }}</div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+<!-- ============================================================= PAGE 6 -->
+<div class="page">
+  <div class="section first" style="margin-top:0">
+    {{ sec("9.0", "Central banks and global sovereigns", "Policy rates · 10-year yields") }}
+    <div class="g-21">
+      <div>
+        <table><thead><tr><th>Central bank</th><th>Rate</th><th>Last move</th><th>On</th><th>3M</th><th>YTD</th></tr></thead><tbody>
+        {% for b in banks %}<tr><td>{{ b.name }}</td><td>{{ b.rate | num(2) }}%</td>
+          <td class="{{ b.last_move_bp | dir }}">{{ b.last_move_bp | bp }}</td>
+          <td>{{ b.last_move_date or "n/a" }}</td>
+          <td class="{{ b.m3_bp | dir }}">{{ b.m3_bp | bp }}</td>
+          <td class="{{ b.ytd_bp | dir }}">{{ b.ytd_bp | bp }}</td></tr>{% endfor %}
+        </tbody></table>
+        <div style="margin-top:3mm">{% for p in n.central_banks.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
+      </div>
+      <div>
+        {{ tbl(t.sovereigns, "10-year", "slim") }}
+        {% if spreads %}
+        <div class="panel" style="margin-top:3mm">
+          <h4 class="t">Treasury spread</h4>
+          {% for r in spreads %}<div class="kv"><span>{{ r.name | replace("UST 10-year over ", "") }}</span>
+            <b>{{ r.bp | num(1) }} bp{% if r.delta is not none %} <span class="{{ r.delta | dir }}" style="font-weight:600">({{ r.delta | bp }})</span>{% endif %}</b></div>{% endfor %}
+        </div>{% endif %}
+        {% if ex.sovereigns %}<div style="margin-top:3mm">{{ exh(6, "10-year government bond yields", ex.sovereigns,
+            "Percent, last 120 sessions. Official daily publications.") }}</div>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    {{ sec("10.0", "US rates", "Treasury curve and inflation expectations") }}
     <div class="g-21">
       <div>
         <div class="g-2">
           <div>{% for p in n.rates.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
-          <div>{{ exh(4, "US Treasury curve", ex.curve, "Yield in percent, labels in basis points.") }}</div>
+          <div>{{ exh(7, "US Treasury curve", ex.curve, "Yield in percent, labels in basis points.") }}</div>
         </div>
         <div class="g-2" style="margin-top:3mm">
           <div>{{ tbl(t.curve, "Tenor", "slim") }}</div>
-          <div>{{ tbl(t.breakevens, "Inflation", "slim") }}
-            <h4>Global 10-year sovereigns</h4>
-            {{ tbl(t.sovereigns, "Benchmark", "slim") }}</div>
+          <div>{{ tbl(t.breakevens, "Inflation", "slim") }}</div>
         </div>
       </div>
       <div>
@@ -200,16 +285,20 @@
         </div>
         {% if ex.real %}
         <div style="margin-top:3mm">
-          {{ exh(5, "10-year real yield and breakeven", ex.real, "Last 120 sessions.") }}
+          {{ exh(8, "10-year real yield and breakeven", ex.real, "Last 120 sessions.") }}
         </div>{% endif %}
       </div>
     </div>
   </div>
 
-  <div class="section">
-    {{ sec("7.0", "Credit", "Spreads and risk appetite") }}
+  </div>
+
+<!-- ============================================================= PAGE 7 -->
+<div class="page">
+  <div class="section first" style="margin-top:0">
+    {{ sec("11.0", "Credit", "Spreads and risk appetite") }}
     <div class="g-12">
-      <div>{{ exh(6, "Credit proxies vs one week ago", ex.credit, "Current level against prior week close.") }}</div>
+      <div>{{ exh(9, "Credit proxies vs one week ago", ex.credit, "Current level against prior week close.") }}</div>
       <div>
         <p>{{ n.credit }}</p>
         {{ tbl(t.credit, "Segment", "wide") }}
@@ -220,56 +309,53 @@
       </div>
     </div>
   </div>
-  </div>
 
-<!-- ============================================================= PAGE 4 -->
-<div class="page">
-  <div class="section first" style="margin-top:0">
-    {{ sec("8.0", "Foreign exchange", "G10 and emerging markets") }}
+  <div class="section">
+    {{ sec("12.0", "Foreign exchange", "G10 and emerging markets") }}
     <div class="g-21">
       <div>{{ tbl(t.fx, "Pair", "wide") }}</div>
       <div><p>{{ n.fx }}</p>
-        <div style="margin-top:2.5mm">{{ exh(7, "Currencies against the dollar", ex.fx, "Session change, percent.") }}</div>
+        <div style="margin-top:2.5mm">{{ exh(10, "Currencies against the dollar", ex.fx, "Session change, percent.") }}</div>
       </div>
     </div>
   </div>
 
   <div class="section">
-    {{ sec("9.0", "Commodities", "Energy · Metals · Agriculture") }}
+    {{ sec("13.0", "Commodities", "Energy · Metals · Agriculture") }}
     <div class="g-21">
       <div>{{ tbl(t.commodities, "Contract", "wide") }}</div>
       <div><p>{{ n.commodities }}</p>
-        <div style="margin-top:2.5mm">{{ exh(8, "Commodity complex", ex.commodities, "Session change, percent.") }}</div>
+        <div style="margin-top:2.5mm">{{ exh(11, "Commodity complex", ex.commodities, "Session change, percent.") }}</div>
       </div>
     </div>
   </div>
 
   {% if ex.correlation %}
   <div class="section">
-    {{ sec("10.0", "Cross-asset correlation", "Trailing 60 sessions") }}
+    {{ sec("14.0", "Cross-asset correlation", "Trailing 60 sessions") }}
     <div class="g-12">
-      <div>{{ exh(9, "Correlation of daily returns", ex.correlation, "Lower triangle. Trailing 60 sessions.") }}</div>
+      <div>{{ exh(12, "Correlation of daily returns", ex.correlation, "Lower triangle. Trailing 60 sessions.") }}</div>
       <div>{% for p in n.correlation.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
     </div>
   </div>
   {% endif %}
   </div>
 
-<!-- ============================================================= PAGE 5 -->
+<!-- ============================================================= PAGE 8 -->
 <div class="page">
   <div class="section first" style="margin-top:0">
-    {{ sec("11.0", "Volatility and digital assets") }}
+    {{ sec("15.0", "Volatility and digital assets") }}
     <div class="g-3">
       <div>{{ tbl(t.volatility, "Index", "slim") }}
         <p style="margin-top:2.5mm">{{ n.volatility }}</p></div>
-      <div>{{ exh(10, "VIX", ex.vix, "Last 120 sessions.") }}</div>
+      <div>{{ exh(13, "VIX", ex.vix, "Last 120 sessions.") }}</div>
       <div>{{ tbl(t.digital, "Asset", "slim") }}
         <p style="margin-top:2.5mm">{{ n.digital }}</p></div>
     </div>
   </div>
 
   <div class="section">
-    {{ sec("12.0", "Desk view") }}
+    {{ sec("16.0", "Desk view") }}
     <div class="g-11">
       <div>{% for p in n.desk_view.split("\n\n") %}<p>{{ p }}</p>{% endfor %}</div>
       <div class="panel">
@@ -283,7 +369,7 @@
 
   {% if calendar %}
   <div class="section">
-    {{ sec("13.0", "Calendar", "Next session · all times ET") }}
+    {{ sec("17.0", "Calendar", "Next session · all times ET") }}
     <div class="cal">
       <div class="cal-row cal-head"><span>Time</span><span>Release</span><span>Consensus</span><span>Prior</span></div>
       {% for c in calendar %}
@@ -295,13 +381,21 @@
   {% endif %}
 
   <div class="section">
-    {{ sec("14.0", "Methodology") }}
+    {{ sec("18.0", "Methodology") }}
     <p style="font-size:6.8pt">Levels are official closing prices for the session
     shown. Equity, currency and commodity moves are percent changes on the prior
     close; rates and breakevens are quoted in basis points. The cross-asset risk
     score is a proprietary composite of {{ barometer.n }} signals, each scaled by
     its own one-year daily standard deviation and capped at three standard
     deviations. Breadth is measured across the watchlist, not the full index.
+    Regional averages are the simple mean of the session change of each
+    region's benchmarks that printed for the session; markets closed that day
+    are named and left out. Index moves are in local currency. Policy rates are
+    from the Federal Reserve, the ECB and the BIS central bank policy rates
+    dataset. The German, UK, Japanese and Canadian 10-year yields are the
+    Bundesbank's fitted yield, the Bank of England's nominal par yield and the
+    benchmark yields published by Japan's Ministry of Finance and the Bank of
+    Canada.
     Every figure in the text passes an automated trace check against the closing
     database before the note is released.
     {% if missing_series %} {{ missing_series }} series had no print this session
@@ -324,6 +418,6 @@
     {% if not audit_ok %}<br><b>Control note.</b> This edition did not fully pass
     the automated figure check. Review the flagged sections before distribution.{% endif %}
   </div>
-  {{ foot(5) }}
+  {{ foot(pages) }}
 </div>
 </body></html>

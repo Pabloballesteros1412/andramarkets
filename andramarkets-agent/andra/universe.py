@@ -14,7 +14,7 @@ class Instrument:
     key: str
     name: str                 # publication name
     ticker: str               # provider symbol
-    src: str = "yahoo"        # yahoo | fred | bis | bloomberg
+    src: str = "yahoo"        # yahoo | fred | bis | official | bloomberg
     unit: str = "px"          # px | pct
     dec: int = 2
     summary: str | None = None   # "equity" or "macro" if shown on page one
@@ -43,9 +43,11 @@ SECTORS = [
 EUROPE = [
     I("sx5e", "EURO STOXX 50", "^STOXX50E", summary="equity"),
     I("dax", "DAX 40", "^GDAXI"), I("cac", "CAC 40", "^FCHI"),
-    I("ftse", "FTSE 100", "^FTSE"), I("ibex", "IBEX 35", "^IBEX"),
+    I("ftse", "FTSE 100", "^FTSE", summary="equity"), I("ibex", "IBEX 35", "^IBEX"),
     I("mib", "FTSE MIB", "FTSEMIB.MI"), I("smi", "SMI", "^SSMI"),
     I("aex", "AEX", "^AEX"),
+    I("stoxx600", "STOXX Europe 600", "^STOXX"),
+    I("omx", "OMX Stockholm 30", "^OMX"), I("bel20", "BEL 20", "^BFX"),
 ]
 
 # Checked against Yahoo on 21 Oct 2026. TOPIX (^TOPX), the IPSA (^IPSA),
@@ -55,15 +57,26 @@ EUROPE = [
 # promised and never printed. USD/CNY (CNY=X) stands in for USD/CNH.
 APAC = [
     I("nky", "Nikkei 225", "^N225", summary="equity"),
-    I("hsi", "Hang Seng", "^HSI"), I("kospi", "KOSPI", "^KS11"),
-    I("sensex", "SENSEX", "^BSESN"), I("asx", "ASX 200", "^AXJO"),
-    I("twii", "TAIEX", "^TWII"),
+    I("hsi", "Hang Seng", "^HSI", summary="equity"),
+    I("shcomp", "Shanghai Composite", "000001.SS", summary="equity"),
+    I("kospi", "KOSPI", "^KS11"),
+    I("sensex", "SENSEX", "^BSESN"), I("nifty", "Nifty 50", "^NSEI"),
+    I("asx", "ASX 200", "^AXJO"), I("twii", "TAIEX", "^TWII"),
+    I("sti", "Straits Times", "^STI"), I("jkse", "Jakarta Composite", "^JKSE"),
+    I("klci", "FTSE Bursa Malaysia KLCI", "^KLSE"), I("nz50", "NZX 50", "^NZ50"),
 ]
 
 AMERICAS = [
-    I("ibov", "Bovespa", "^BVSP"), I("mexbol", "S&P/BMV IPC", "^MXX"),
+    I("ibov", "Bovespa", "^BVSP", summary="equity"), I("mexbol", "S&P/BMV IPC", "^MXX"),
     I("merval", "S&P Merval", "^MERV"),
     I("tsx", "S&P/TSX", "^GSPTSE"),
+]
+
+# Emerging Europe, the Middle East and Africa. Checked against Yahoo on 30 Nov
+# 2026; the Saudi TASI (^TASI.SR) returns no data and is left out.
+EMEA = [
+    I("bist", "BIST 100", "XU100.IS"), I("ta125", "TA-125", "^TA125.TA"),
+    I("jse", "JSE All Share", "^J203.JO"),
 ]
 
 UST_CURVE = [
@@ -87,13 +100,20 @@ BREAKEVENS = [
     I("real10y", "10-year TIPS", "DFII10", "fred", "pct"),
 ]
 
+# Bund, Gilt, JGB and Canada from their official daily publications (see
+# data._official): the Bundesbank's 10-year Svensson yield, the Bank of
+# England's 10-year nominal par yield, the Ministry of Finance's 10-year JGB
+# yield and the Bank of Canada's 10-year benchmark. No free daily source was
+# found for France, Italy or Spain: they wait for an institutional feed.
 SOVEREIGNS = [
-    I("bund10", "German Bund", "DE10Y", "bloomberg", "pct"),
+    I("bund10", "German Bund", "bbk:BBSIS/D.I.ZST.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A",
+      "official", "pct"),
     I("oat10", "French OAT", "FR10Y", "bloomberg", "pct"),
     I("btp10", "Italian BTP", "IT10Y", "bloomberg", "pct"),
     I("bono10", "Spanish Bono", "ES10Y", "bloomberg", "pct"),
-    I("gilt10", "UK Gilt", "GB10Y", "bloomberg", "pct"),
-    I("jgb10", "Japan JGB", "JP10Y", "bloomberg", "pct"),
+    I("gilt10", "UK Gilt", "boe:IUDMNPY", "official", "pct"),
+    I("jgb10", "Japan JGB", "mof:10Y", "official", "pct"),
+    I("cgb10", "Canada", "boc:BD.CDN.10YR.DQ.YLD", "official", "pct"),
 ]
 
 CREDIT = [
@@ -189,7 +209,7 @@ WATCHLIST = [I(t.lower().replace("-", ""), t, t) for t in (
 
 BLOCKS: dict[str, list[Instrument]] = {
     "us_equity": US_EQUITY, "sectors": SECTORS, "europe": EUROPE,
-    "apac": APAC, "americas": AMERICAS, "curve": UST_CURVE,
+    "apac": APAC, "americas": AMERICAS, "emea": EMEA, "curve": UST_CURVE,
     "breakevens": BREAKEVENS, "sovereigns": SOVEREIGNS, "credit": CREDIT,
     "fx": FX, "commodities": COMMODITIES, "volatility": VOLATILITY,
     "digital": DIGITAL, "watchlist": WATCHLIST,

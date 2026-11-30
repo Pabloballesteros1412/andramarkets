@@ -90,6 +90,8 @@ tbody tr.grp td{ background:var(--panel); color:var(--muted); font-size:5.9pt; f
   padding:1.15mm 0; border-bottom:.3pt solid var(--rule); }
 .kv:last-child{ border-bottom:none; }
 .kv span{ color:var(--muted); } .kv b{ color:var(--ink); font-weight:600; }
+/* A change inside a key-value row keeps its rise or fall colour. */
+.kv b span.pos{ color:var(--pos); } .kv b span.neg{ color:var(--neg); }
 .stat{ border-top:.9pt solid var(--ink); padding-top:1.8mm; margin-top:2mm; }
 .stat .v{ font-size:16pt; font-weight:700; color:var(--ink); line-height:1; letter-spacing:-.025em; }
 .stat .l{ font-size:6.1pt; letter-spacing:.15em; text-transform:uppercase; color:var(--muted); margin-top:1.3mm; }

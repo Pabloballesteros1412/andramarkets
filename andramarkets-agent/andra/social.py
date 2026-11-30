@@ -40,7 +40,7 @@ def linkedin_caption(note, ctx: dict) -> str:
 
 def tiktok_caption(note, ctx: dict) -> str:
     script = (note.content.get("tiktok") or "").strip()
-    hook = note.content.get("headline", "US market close")
+    hook = note.content.get("headline", "Global markets close")
     lead = script.split(".")[0].strip() if script else hook
     return f"{lead}. Full breakdown in the slides.\n\n{TIKTOK_HASHTAGS}"[:2200]
 

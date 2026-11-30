@@ -30,7 +30,7 @@ MODEL = os.getenv("ANDRA_MODEL", "claude-sonnet-5")
 LEVEL_TOL = 0.0005     # levels and prices: 0.05% of the stored value
 POINT_TOL = 0.01       # anything quoted in % (changes, yields): 0.01 points
 
-SYSTEM = """You write the daily US market close note for Andra Markets, a
+SYSTEM = """You write the daily global markets close note for Andra Markets, a
 markets research desk. The note goes out under the house name and is read by
 people who trade for a living.
 
@@ -80,27 +80,62 @@ Write tightly. Every paragraph must earn its space. A shorter note with no
 filler beats a long one padded to length. Do not restate a table in prose; say
 what the numbers mean.
 
+COVERAGE
+The note covers every major market, not only Wall Street. Sessions close in
+this order: Asia-Pacific, then Europe and the Middle East, then the Americas.
+Describe them in that order, and never write that a market reacted to a US
+move that happened after it closed. A row marked off_session did not print
+for this session (a holiday, or a print not yet published): say so, and do
+not describe its change as today's move.
+
 ===headline===
 8 to 13 words. A claim with content, not a label.
 
 ===standfirst===
-Two sentences. What happened and what it means for positioning.
+Two sentences. What happened across the main markets and what it means for
+positioning.
 
 ===takeaways===
-Four one-sentence conclusions, ordered by importance. One per line.
+Five one-sentence conclusions, ordered by importance. At least two are about
+markets outside the United States. One per line.
 
 ===desk_view===
 Two paragraphs. What the session confirms or contradicts, and the level that
 decides it. This is the most important section: write it in full.
 
 ===watching===
-Four concrete catalysts for the next session. One per line.
+Five concrete catalysts for the next 24 hours, across regions. One per line.
+
+===international===
+Two paragraphs: the global relay. How Asia-Pacific closed, what Europe did
+with it, and what New York added. Use global_equities: each region's average
+move, its advancers and decliners, its best and worst index. Name any market
+that was closed. Say how closely the S&P 500 has tracked the other regions
+(spx_correlation_60d) when it explains the day.
 
 ===equities===
-Two paragraphs: indices, sector rotation, breadth, dispersion.
+Two paragraphs: US indices, sector rotation, breadth, dispersion.
+
+===europe===
+Two paragraphs: the euro area benchmarks against the broad STOXX Europe 600,
+the UK, Switzerland, the Nordics and the periphery. Which countries led and
+lagged, and the Bund.
+
+===asia===
+Two paragraphs: Japan, then China and Hong Kong, then India, Korea and Taiwan,
+then Southeast Asia, Australia and New Zealand.
+
+===emerging===
+One paragraph: Canada and Latin America, then Turkey, Israel and South Africa.
 
 ===rates===
 Two paragraphs: curve, shift, breakevens, auctions.
+
+===central_banks===
+Two paragraphs. First, policy rates around the world from central_banks: the
+level, the last move and when it came, and which banks have eased or tightened
+over three months. Second, the 10-year sovereigns in global_sovereigns and the
+Treasury's spread over them (sovereign_spreads).
 
 ===credit===
 One paragraph: spreads, primary market, tone of credit.
@@ -116,9 +151,6 @@ One paragraph: the vol surface and the cost of protection.
 
 ===digital===
 One paragraph: digital assets and their beta to risk.
-
-===international===
-One paragraph: European and Asian closes and what they hand New York.
 
 ===correlation===
 Two paragraphs on cross-asset correlation and what a break in it would mean.
@@ -248,6 +280,7 @@ THINKING = {"type": "disabled"}
 
 FIELDS = ("headline", "standfirst", "takeaways", "equities", "rates", "credit",
           "fx", "commodities", "volatility", "digital", "international",
+          "europe", "asia", "emerging", "central_banks",
           "correlation", "desk_view", "watching", "linkedin", "tiktok")
 LIST_FIELDS = ("takeaways", "watching")
 
@@ -398,6 +431,7 @@ def write_without_model(facts: dict) -> Note:
     b = facts.get("risk_barometer", {})
     blank = {k: "" for k in ("equities", "rates", "credit", "fx", "commodities",
                              "volatility", "digital", "international",
+                             "europe", "asia", "emerging", "central_banks",
                              "correlation", "desk_view", "linkedin", "tiktok")}
     return Note({
         "headline": "Market close: quantitative read of the session",

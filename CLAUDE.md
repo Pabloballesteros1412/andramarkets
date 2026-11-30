@@ -4,12 +4,12 @@ Instructions for Claude Code sessions working on this repository.
 
 ## Project
 
-Andra Markets is a fully automated daily US market close research agent. It runs on GitHub Actions and emails its deliverables every trading day.
+Andra Markets is a fully automated daily global markets close research agent (written after the 4:00 pm New York close). It runs on GitHub Actions and emails its deliverables every trading day.
 
 All project files live in `andramarkets-agent/`.
 
 Deliverables produced on each run:
-- 5-page A4 research note (PDF)
+- 8-page A4 research note (PDF): global relay, US, Europe, Asia-Pacific, Americas and emerging EMEA, central banks and global sovereigns, then rates, credit, FX, commodities, volatility and digital assets
 - 8-slide LinkedIn document carousel (1200x1500)
 - 7-still TikTok photo carousel (1080x1440, 3:4)
 - LinkedIn and TikTok captions (English)

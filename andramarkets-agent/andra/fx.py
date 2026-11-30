@@ -254,7 +254,7 @@ def _problems(content: dict, facts: dict) -> tuple[list, int, list]:
 
 # ----------------------------------------------------------------- writing
 FX_SYSTEM = SYSTEM.replace(
-    "You write the daily US market close note for Andra Markets",
+    "You write the daily global markets close note for Andra Markets",
     "You write the daily FX analysis for Andra Markets").replace(
     "- Give investment advice, price targets, or any buy or sell language.",
     "- Give investment advice, price targets, trade ideas, or any buy, sell,\n"
