@@ -171,6 +171,14 @@ def main(argv: list[str] | None = None) -> int:
 
     # 2 · Writing
     facts = fact_pack(mf)
+    # The next session's calendar goes into the facts before the writer sees
+    # them, so its catalysts can cite a prior figure. A replay keeps the
+    # archived one, and only a live run reads the site.
+    if replay:
+        calendar = replay["facts"].get("calendar", [])
+    else:
+        calendar = _calendar(date, live=not args.demo)
+    facts["calendar"] = calendar
     mode = "model"
     usage = None
     carried = []
@@ -250,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         edition = _edition()
     with tempfile.TemporaryDirectory() as tmp:
         ex = render.build_exhibits(mf, tmp, facts=facts)
-        ctx = render.build_context(mf, note, ex, calendar=_calendar(),
+        ctx = render.build_context(mf, note, ex, calendar=calendar,
                                  edition=edition, social_tmp=tmp, facts=facts)
         report = str(out_dir / f"AndraMarkets_Close_{stamp}.pdf")
         carousel = str(out_dir / f"AndraMarkets_LinkedIn_{stamp}.pdf")
@@ -380,19 +388,29 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _calendar() -> list[dict]:
-    """Next-session calendar. Wire an economic calendar feed here.
-
-    Until then, drop a JSON list at calendar.json with time / event /
-    consensus / prior and it gets picked up.
-    """
+def _calendar(date: dt.date, live: bool = True) -> list[dict]:
+    """Next-session calendar: a JSON list at calendar.json (time / event /
+    consensus / prior) when one is there, otherwise, on a live run, the
+    High and Medium events up to the next NYSE session from the site's
+    calendar pages. [] when neither can be had: the section is left out."""
     f = ROOT / "calendar.json"
     if f.exists():
         try:
             return json.loads(f.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
             log.warning("calendar.json is not valid JSON. Skipping the section.")
-    return []
+    if not live:
+        return []
+    try:
+        from andra.session import _schedule
+        from andra.weekly import daily_calendar
+        nxt = _schedule(date + dt.timedelta(days=1), date + dt.timedelta(days=10)).index[0].date()
+        rows = daily_calendar(date, nxt)
+        log.info("Calendar: %d events up to the %s session.", len(rows), nxt)
+        return rows
+    except Exception:  # noqa: BLE001
+        log.exception("Calendar unavailable. The note goes out without it.")
+        return []
 
 
 if __name__ == "__main__":

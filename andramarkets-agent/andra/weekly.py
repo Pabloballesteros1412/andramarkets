@@ -411,6 +411,36 @@ def site_calendar(friday: dt.date, pages: dict[str, str] | None = None,
             "source": f"{SITE_URL}/calendar/week/{monday.isoformat()}/"}
 
 
+def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None = None,
+                   max_rows: int = 12) -> list[dict]:
+    """The daily close's calendar: every High or Medium event dated after the
+    session reported on and up to the next NYSE session, High first, from
+    the site's calendar week pages. [] when they cannot be read."""
+    rows = []
+    for monday in sorted({d - dt.timedelta(days=d.weekday())
+                          for d in (session + dt.timedelta(days=1), nxt)}):
+        key = monday.isoformat()
+        try:
+            page = pages[key] if pages is not None else _fetch(
+                f"{SITE_URL}/calendar/week/{key}/")
+        except Exception as e:  # noqa: BLE001
+            log.warning("Site calendar unavailable for the week of %s: %s", key, e)
+            continue
+        rows += parse_calendar(page)
+    keep = [r for r in rows
+            if r["date"] and session.isoformat() < r["date"] <= nxt.isoformat()
+            and r["imp"] in ("High", "Medium")
+            and r["type"] in ("macro", "earnings", "market")]
+    # The High events first when there are too many, then back in the
+    # page's own order, which is chronological.
+    picked = sorted(range(len(keep)), key=lambda i: keep[i]["imp"] != "High")[:max_rows]
+    keep = [keep[i] for i in sorted(picked)]
+    return [{"date": r["date"], "time": r["time"], "event": r["title"],
+             "region": r["country"], "consensus": "", "prior": r["previous"],
+             "importance": r["imp"], "values": r["values"]}
+            for r in keep]
+
+
 # ---------------------------------------------------------------- writing
 WEEKLY_FIELDS = ("headline", "standfirst", "takeaways", "narrative", "macro",
                  "week_ahead", "linkedin")

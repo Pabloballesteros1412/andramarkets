@@ -101,20 +101,30 @@ markets outside the United States. One per line.
 
 ===desk_view===
 Two paragraphs. What the session confirms or contradicts, and the level that
-decides it. This is the most important section: write it in full.
+decides it. Take that level from technicals: a 50- or 200-session moving
+average, the 52-week high or low, and how far the close sits from it. This is
+the most important section: write it in full.
 
 ===watching===
-Five concrete catalysts for the next 24 hours, across regions. One per line.
+Five concrete catalysts for the next 24 hours, across regions. When calendar
+has events, take them from it with their time (New York) and region, and the
+prior figure where one is given. One per line.
 
 ===international===
 Two paragraphs: the global relay. How Asia-Pacific closed, what Europe did
 with it, and what New York added. Use global_equities: each region's average
 move, its advancers and decliners, its best and worst index. Name any market
 that was closed. Say how closely the S&P 500 has tracked the other regions
-(spx_correlation_60d) when it explains the day.
+(spx_correlation_60d) when it explains the day. Where the currency changed
+the result for a dollar investor, say so from usd_returns (chg_usd against
+chg_local).
 
 ===equities===
-Two paragraphs: US indices, sector rotation, breadth, dispersion.
+Two paragraphs: US indices, sector rotation, breadth, dispersion. Say whether
+the move was broad or carried by the largest names (factor_spreads: equal
+weight minus cap weight) and whether value or growth led, with the factor
+ETFs in factors. Use streak_sessions and the moving averages in technicals
+where they add to the read.
 
 ===europe===
 Two paragraphs: the euro area benchmarks against the broad STOXX Europe 600,

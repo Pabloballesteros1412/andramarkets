@@ -40,6 +40,15 @@ SECTORS = [
     I("xlc", "Communications", "XLC"),
 ]
 
+# Style and concentration, through the benchmark ETFs: equal weight against
+# the cap-weighted S&P 500, value against growth, and three factor tilts.
+FACTORS = [
+    I("rsp", "S&P 500 equal weight", "RSP"),
+    I("iwd", "Russell 1000 Value", "IWD"), I("iwf", "Russell 1000 Growth", "IWF"),
+    I("mtum", "Momentum", "MTUM"), I("qual", "Quality", "QUAL"),
+    I("usmv", "Minimum volatility", "USMV"),
+]
+
 EUROPE = [
     I("sx5e", "EURO STOXX 50", "^STOXX50E", summary="equity"),
     I("dax", "DAX 40", "^GDAXI"), I("cac", "CAC 40", "^FCHI"),
@@ -100,17 +109,18 @@ BREAKEVENS = [
     I("real10y", "10-year TIPS", "DFII10", "fred", "pct"),
 ]
 
-# Bund, Gilt, JGB and Canada from their official daily publications (see
-# data._official): the Bundesbank's 10-year Svensson yield, the Bank of
+# Bund, Gilt, JGB, Bono and Canada from their official daily publications
+# (see data._official): the Bundesbank's 10-year Svensson yield, the Bank of
 # England's 10-year nominal par yield, the Ministry of Finance's 10-year JGB
-# yield and the Bank of Canada's 10-year benchmark. No free daily source was
-# found for France, Italy or Spain: they wait for an institutional feed.
+# yield, the Banco de Espana's 10-year secondary market yield and the Bank of
+# Canada's 10-year benchmark. No free daily source was found for France or
+# Italy: they wait for an institutional feed.
 SOVEREIGNS = [
     I("bund10", "German Bund", "bbk:BBSIS/D.I.ZST.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A",
       "official", "pct"),
     I("oat10", "French OAT", "FR10Y", "bloomberg", "pct"),
     I("btp10", "Italian BTP", "IT10Y", "bloomberg", "pct"),
-    I("bono10", "Spanish Bono", "ES10Y", "bloomberg", "pct"),
+    I("bono10", "Spanish Bono", "bde:ti_1_3/D_G0B1F0ZP", "official", "pct"),
     I("gilt10", "UK Gilt", "boe:IUDMNPY", "official", "pct"),
     I("jgb10", "Japan JGB", "mof:10Y", "official", "pct"),
     I("cgb10", "Canada", "boc:BD.CDN.10YR.DQ.YLD", "official", "pct"),
@@ -147,6 +157,15 @@ FX_MORE = [
     I("nzdusd", "NZD/USD", "NZDUSD=X", dec=4),
     I("usdkrw", "USD/KRW", "KRW=X"),
     I("usdzar", "USD/ZAR", "ZAR=X", dec=4),
+]
+
+# Currencies read only to put the index moves in dollars
+# (analytics.usd_returns), never printed in the close note's FX tables.
+FX_LOCAL = [
+    I("usdhkd", "USD/HKD", "HKD=X", dec=4), I("usdsek", "USD/SEK", "SEK=X", dec=4),
+    I("usdtwd", "USD/TWD", "TWD=X", dec=3), I("usdsgd", "USD/SGD", "SGD=X", dec=4),
+    I("usdidr", "USD/IDR", "IDR=X", dec=0), I("usdmyr", "USD/MYR", "MYR=X", dec=4),
+    I("usdils", "USD/ILS", "ILS=X", dec=4),
 ]
 
 # Central bank policy rates. The Fed and the ECB from FRED; every other bank
@@ -208,12 +227,12 @@ WATCHLIST = [I(t.lower().replace("-", ""), t, t) for t in (
     "ORCL", "BAC", "GS", "MS", "CVX", "PFE", "KO")]
 
 BLOCKS: dict[str, list[Instrument]] = {
-    "us_equity": US_EQUITY, "sectors": SECTORS, "europe": EUROPE,
+    "us_equity": US_EQUITY, "sectors": SECTORS, "factors": FACTORS, "europe": EUROPE,
     "apac": APAC, "americas": AMERICAS, "emea": EMEA, "curve": UST_CURVE,
     "breakevens": BREAKEVENS, "sovereigns": SOVEREIGNS, "credit": CREDIT,
     "fx": FX, "commodities": COMMODITIES, "volatility": VOLATILITY,
     "digital": DIGITAL, "watchlist": WATCHLIST,
-    "fx_more": FX_MORE, "policy": POLICY,
+    "fx_more": FX_MORE, "policy": POLICY, "fx_local": FX_LOCAL,
 }
 
 
@@ -222,8 +241,9 @@ def all_instruments() -> list[Instrument]:
 
 
 def fx_only_keys() -> set[str]:
-    """Series read only by the FX analysis, never by the close note."""
-    return {i.key for b in ("fx_more", "policy") for i in BLOCKS[b]}
+    """Series never printed as rows of the close note: the FX analysis's
+    pairs, the policy rates and the currencies used only for dollar returns."""
+    return {i.key for b in ("fx_more", "policy", "fx_local") for i in BLOCKS[b]}
 
 
 def summary_block(kind: str) -> list[Instrument]:

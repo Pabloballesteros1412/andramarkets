@@ -54,18 +54,21 @@ KINDS = ("facts", "note", "series", "manifest")
 _ASSET = re.compile(r"(facts|note|series|manifest)_(\d{8})_r(\d+)\.json")
 
 # Fact-pack blocks that hold one row per instrument.
-ROW_BLOCKS = ("us_equity", "sectors", "europe", "apac", "americas", "emea",
+ROW_BLOCKS = ("us_equity", "sectors", "factors", "europe", "apac", "americas", "emea",
               "treasury_curve", "breakevens", "global_sovereigns", "credit",
               "fx", "commodities", "volatility", "digital")
 # Read from price history, which the archive does not keep: in archive mode
 # these are the archived values, not recomputed.
 CARRIED = ("risk_barometer", "breadth", "movers", "extremes",
-           "spx_correlation_60d", "central_banks")
+           "spx_correlation_60d", "central_banks", "technicals", "usd_returns",
+           "factor_spreads")
 # Sections added to the fact pack on 30 Nov 2026 (global coverage). An
 # archive written before then replays without them, as it gains no FX
 # section it never had.
 ADDED = ("emea", "global_equities", "spx_correlation_60d", "global_sovereigns",
-         "sovereign_spreads", "central_banks")
+         "sovereign_spreads", "central_banks",
+         # and on 1 Dec 2026: levels, dollar returns, factors, the calendar.
+         "technicals", "usd_returns", "factors", "factor_spreads", "calendar")
 
 
 # ------------------------------------------------------------------ fetching
