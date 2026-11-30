@@ -317,6 +317,9 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
     the fact pack's, so the note prints exactly what the writer was given (a
     replay rebuilt from the archive carries them over from the archive)."""
     d = mf.asof
+    # A replay hands over its archived pack: a section it lacks (one that
+    # needs price history) stays out rather than being recomputed.
+    given = facts is not None
     facts = facts or {}
     bar = facts.get("risk_barometer") or risk_barometer(mf)
     cur = curve(mf)
@@ -352,9 +355,9 @@ def build_context(mf, note, ex, calendar=None, edition=1, social_tmp=None,
         "breadth": facts.get("breadth") or breadth(mf),
         "movers": facts.get("movers") or movers(mf),
         "world": facts.get("global_equities") or global_equities(mf),
-        "banks": facts.get("central_banks") or central_banks(mf),
-        "spreads": facts.get("sovereign_spreads") or sovereign_spreads(mf),
-        "spx_corr": facts.get("spx_correlation_60d") or spx_correlation(mf),
+        "banks": facts.get("central_banks", []) if given else central_banks(mf),
+        "spreads": facts.get("sovereign_spreads", []) if given else sovereign_spreads(mf),
+        "spx_corr": facts.get("spx_correlation_60d", {}) if given else spx_correlation(mf),
         "slopes": [{"name": k, "bp": v["bp"], "delta": v["delta"]}
                    for k, v in cur.items() if isinstance(v, dict) and "bp" in v],
         "curve_note": _curve_note(cur),

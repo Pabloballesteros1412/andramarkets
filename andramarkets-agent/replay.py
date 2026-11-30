@@ -54,12 +54,18 @@ KINDS = ("facts", "note", "series", "manifest")
 _ASSET = re.compile(r"(facts|note|series|manifest)_(\d{8})_r(\d+)\.json")
 
 # Fact-pack blocks that hold one row per instrument.
-ROW_BLOCKS = ("us_equity", "sectors", "europe", "apac", "americas",
-              "treasury_curve", "breakevens", "credit", "fx", "commodities",
-              "volatility", "digital")
+ROW_BLOCKS = ("us_equity", "sectors", "europe", "apac", "americas", "emea",
+              "treasury_curve", "breakevens", "global_sovereigns", "credit",
+              "fx", "commodities", "volatility", "digital")
 # Read from price history, which the archive does not keep: in archive mode
 # these are the archived values, not recomputed.
-CARRIED = ("risk_barometer", "breadth", "movers", "extremes")
+CARRIED = ("risk_barometer", "breadth", "movers", "extremes",
+           "spx_correlation_60d", "central_banks")
+# Sections added to the fact pack on 30 Nov 2026 (global coverage). An
+# archive written before then replays without them, as it gains no FX
+# section it never had.
+ADDED = ("emea", "global_equities", "spx_correlation_60d", "global_sovereigns",
+         "sovereign_spreads", "central_banks")
 
 
 # ------------------------------------------------------------------ fetching
@@ -175,6 +181,9 @@ def carry_over(new: dict, old: dict) -> list[str]:
         if k in old:
             new[k] = old[k]
             done.append(k)
+    for k in ADDED:
+        if k not in old:
+            new.pop(k, None)
     return done
 
 
