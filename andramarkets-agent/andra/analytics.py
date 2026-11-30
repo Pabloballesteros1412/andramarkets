@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .data import MarketFrame
-from .universe import fx_only_keys
+from .universe import BLOCKS, fx_only_keys
 
 # (key, field, sign). Sign is +1 when a rise means risk appetite.
 BAROMETER = [
@@ -117,6 +117,106 @@ def horizon_matrix(mf: MarketFrame, keys: list[str]):
     return rows, cols, data
 
 
+# Equity regions in the order their sessions close in New York time: Asia
+# first, then Europe and the Middle East, then the Americas.
+REGIONS = [("Asia-Pacific", "apac"), ("Europe", "europe"),
+           ("EMEA emerging", "emea"), ("United States", "us_equity"),
+           ("Canada and Latin America", "americas")]
+
+
+def _move(r) -> dict:
+    return {"name": r["name"], "chg": round(float(r["chg"]), 3)}
+
+
+def global_equities(mf: MarketFrame) -> dict:
+    """Region by region: how many indices rose and fell, the average move,
+    and the best and worst index. Only indices that printed for the session
+    reported on count; the rest are listed as closed."""
+    target = mf.asof.isoformat()
+    regions, every = [], []
+    for label, block in REGIONS:
+        d = mf.block(block)
+        if d.empty:
+            continue
+        live = d[d["date"] == target]
+        closed = d[d["date"] != target]["name"].tolist()
+        row = {"region": label, "indices": int(len(live)), "closed": closed}
+        if not live.empty:
+            row.update({
+                "advancers": int((live["chg"] > 0).sum()),
+                "decliners": int((live["chg"] < 0).sum()),
+                "average_chg": round(float(live["chg"].mean()), 3),
+                "best": _move(live.loc[live["chg"].idxmax()]),
+                "worst": _move(live.loc[live["chg"].idxmin()]),
+            })
+            every += live.reset_index().to_dict("records")
+        regions.append(row)
+    out = {"regions": regions,
+           "advancers": sum(1 for r in every if r["chg"] > 0),
+           "decliners": sum(1 for r in every if r["chg"] < 0)}
+    if every:
+        out["best"] = _move(max(every, key=lambda r: r["chg"]))
+        out["worst"] = _move(min(every, key=lambda r: r["chg"]))
+    return out
+
+
+def spx_correlation(mf: MarketFrame, n: int = 60) -> dict:
+    """Correlation of the S&P 500's daily returns with each region's
+    benchmark over the trailing n sessions, same calendar day."""
+    keys = ["sx5e", "stoxx600", "ftse", "nky", "hsi", "shcomp", "ibov", "tsx"]
+    c = cross_correlation(mf, ["spx"] + keys, n)
+    if "spx" not in c.columns:
+        return {}
+    return {str(mf.snap.at[k, "name"]): float(c.at["spx", k])
+            for k in keys if k in c.columns and k in mf.snap.index
+            and pd.notna(c.at["spx", k])}
+
+
+def sovereign_spreads(mf: MarketFrame) -> list[dict]:
+    """The 10-year Treasury over each other 10-year sovereign, in basis
+    points, and its change on the day."""
+    ust, d_ust = mf.get("ust10y", "last"), mf.get("ust10y", "chg")
+    out = []
+    for i in BLOCKS["sovereigns"]:
+        lvl = mf.get(i.key, "last")
+        if ust is None or lvl is None:
+            continue
+        d = mf.get(i.key, "chg")
+        out.append({"name": f"UST 10-year over {i.name}",
+                    "bp": round((ust - lvl) * 100, 1),
+                    "delta": (round(d_ust - d, 1)
+                              if d_ust is not None and d is not None else None)})
+    return out
+
+
+def central_banks(mf: MarketFrame) -> list[dict]:
+    """Each policy rate, when it last moved and by how much (basis points),
+    and its change over three months and the year to date."""
+    out = []
+    for i in BLOCKS["policy"]:
+        if i.key == "fedlower" or i.key not in mf.px.columns:
+            continue
+        s = mf.px[i.key].dropna()
+        if s.empty:
+            continue
+        moves = s.diff()
+        moves = moves[moves.abs() > 1e-9]
+        # By date, not by row: BIS series carry calendar days, not sessions.
+        last = s.index[-1]
+        ago = s[s.index <= last - pd.Timedelta(days=91)]
+        before = s[s.index < pd.Timestamp(last.year, 1, 1)]
+        out.append({
+            "name": "Fed funds target range, upper bound" if i.key == "fedupper" else i.name,
+            "rate": round(float(s.iloc[-1]), 3),
+            "as_of": s.index[-1].date().isoformat(),
+            "last_move_date": moves.index[-1].date().isoformat() if not moves.empty else None,
+            "last_move_bp": round(float(moves.iloc[-1]) * 100, 1) if not moves.empty else None,
+            "m3_bp": round((s.iloc[-1] - ago.iloc[-1]) * 100, 1) if not ago.empty else None,
+            "ytd_bp": round((s.iloc[-1] - before.iloc[-1]) * 100, 1) if not before.empty else None,
+        })
+    return out
+
+
 def fact_pack(mf: MarketFrame) -> dict:
     """The verified facts handed to the writer. Nothing else is admissible.
 
@@ -138,8 +238,9 @@ def fact_pack(mf: MarketFrame) -> dict:
         return rows
 
     blocks = {name: blk(name) for name in (
-        "us_equity", "sectors", "europe", "apac", "americas", "curve",
-        "breakevens", "credit", "fx", "commodities", "volatility", "digital")}
+        "us_equity", "sectors", "europe", "apac", "americas", "emea", "curve",
+        "breakevens", "sovereigns", "credit", "fx", "commodities", "volatility",
+        "digital")}
     off = sorted(r["key"] for rows in blocks.values() for r in rows if r["off_session"])
 
     return {
@@ -151,8 +252,13 @@ def fact_pack(mf: MarketFrame) -> dict:
         "extremes": fresh_extremes(mf),
         "us_equity": blocks["us_equity"], "sectors": blocks["sectors"],
         "europe": blocks["europe"], "apac": blocks["apac"],
-        "americas": blocks["americas"],
+        "americas": blocks["americas"], "emea": blocks["emea"],
+        "global_equities": global_equities(mf),
+        "spx_correlation_60d": spx_correlation(mf),
         "treasury_curve": blocks["curve"], "breakevens": blocks["breakevens"],
+        "global_sovereigns": blocks["sovereigns"],
+        "sovereign_spreads": sovereign_spreads(mf),
+        "central_banks": central_banks(mf),
         "credit": blocks["credit"], "fx": blocks["fx"],
         "commodities": blocks["commodities"], "volatility": blocks["volatility"],
         "digital": blocks["digital"],

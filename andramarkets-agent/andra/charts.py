@@ -71,13 +71,16 @@ def _save(fig, path: str) -> str:
 
 # ============================================================== EXHIBITS ====
 def line_rebased(series: dict[str, Sequence[float]], x: Sequence,
-                 path: str, size=(6.6, 2.5), base_label="Rebased to 100") -> str:
-    """Comportamiento relativo rebasado a 100 (indices, regiones, factores)."""
+                 path: str, size=(6.6, 2.5), base_label="Rebased to 100",
+                 rebase: bool = True) -> str:
+    """Comportamiento relativo rebasado a 100 (indices, regiones, factores).
+    With rebase=False the levels are drawn as they are (yields, in percent)."""
     fig, ax = plt.subplots(figsize=size)
     finales = []
     for i, (name, y) in enumerate(series.items()):
         y = np.asarray(y, dtype=float)
-        y = 100.0 * y / y[0]
+        if rebase:
+            y = 100.0 * y / y[0]
         ax.plot(x, y, color=QUAL[i % len(QUAL)], lw=1.15, zorder=3, label=name)
         finales.append([y[-1], name, QUAL[i % len(QUAL)]])
 
@@ -88,10 +91,12 @@ def line_rebased(series: dict[str, Sequence[float]], x: Sequence,
         if finales[j][0] - finales[j - 1][0] < minimo:
             finales[j][0] = finales[j - 1][0] + minimo
     for (ypos, name, col), real in zip(finales, sorted(vals)):
-        ax.annotate(f"{name}  {real:.1f}", xy=(len(x) - 1, ypos),
+        ax.annotate(f"{name}  {real:.1f}" if rebase else f"{name}  {real:.2f}%",
+                    xy=(len(x) - 1, ypos),
                     xytext=(5, 0), textcoords="offset points",
                     fontsize=6.0, color=col, va="center", fontweight="bold")
-    ax.axhline(100, color=MIST, lw=0.5, ls=(0, (2, 2)), zorder=1)
+    if rebase:
+        ax.axhline(100, color=MIST, lw=0.5, ls=(0, (2, 2)), zorder=1)
     ax.set_xlim(0, len(x) - 1 + max(6, len(x) * 0.22))
     ax.set_xticks(range(0, len(x), max(1, len(x) // 6)))
     ax.set_xticklabels([str(x[i]) for i in range(0, len(x), max(1, len(x) // 6))])

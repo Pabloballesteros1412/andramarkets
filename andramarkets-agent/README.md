@@ -7,7 +7,7 @@ Per run:
 
 | File | Use |
 |---|---|
-| `AndraMarkets_Close_YYYYMMDD.pdf` | A4 research note, 5 pages |
+| `AndraMarkets_Close_YYYYMMDD.pdf` | A4 research note, 8 pages, global coverage |
 | `AndraMarkets_LinkedIn_YYYYMMDD.pdf` | 8-page carousel, upload as a LinkedIn **Document** post |
 | `tiktok_YYYYMMDD/*.png` | 7 stills at 1080×1920, upload as a TikTok **photo** post |
 | `linkedin_caption_YYYYMMDD.txt` | Caption, ready to paste |

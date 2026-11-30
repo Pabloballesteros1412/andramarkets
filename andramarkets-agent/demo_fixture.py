@@ -67,6 +67,14 @@ POLICY = {"fedupper": 4.00, "fedlower": 3.75, "ecbdfr": 2.00, "pol_jp": 0.75,
           "pol_gb": 3.75, "pol_ch": 0.00, "pol_ca": 2.50, "pol_au": 3.60,
           "pol_nz": 2.75, "pol_cn": 1.40, "pol_mx": 7.25, "pol_br": 14.25,
           "pol_in": 5.50, "pol_kr": 2.50, "pol_za": 7.00, "pol_tr": 39.50}
+# The global coverage added on 30 Nov 2026, also from its own generator.
+GLOBAL_MORE = {
+    "stoxx600": (572.4, .0080), "omx": (2684.0, .0094), "bel20": (4712.0, .0082),
+    "shcomp": (3842.0, .0104), "nifty": (25940.0, .0084), "sti": (4318.0, .0068),
+    "jkse": (7684.0, .0092), "klci": (1624.0, .0062), "nz50": (13240.0, .0066),
+    "bist": (10840.0, .0162), "ta125": (3412.0, .0094), "jse": (102400.0, .0088),
+    "cgb10": (3.24, .018),
+}
 INVERSE = {"vix", "vix9d", "vix3m", "vvix", "move", "vstoxx", "rvx"}
 
 
@@ -78,7 +86,7 @@ def synthetic_frame(asof: dt.date | None = None, seed: int = 20260819) -> Market
 
     data = {}
     for ins in all_instruments():
-        if ins.key in FX_MORE or ins.key in POLICY:
+        if ins.key in FX_MORE or ins.key in POLICY or ins.key in GLOBAL_MORE:
             continue
         level, vol = LEVELS.get(ins.key, (None, None))
         if level is None:
@@ -108,6 +116,10 @@ def synthetic_frame(asof: dt.date | None = None, seed: int = 20260819) -> Market
     for k, (level, vol) in FX_MORE.items():
         r = fx_rng.normal(0, vol, len(idx))
         data[k] = level * np.exp(np.cumsum(r) - np.cumsum(r)[-1])
+    gl_rng = np.random.default_rng(seed + 2)
+    for k, (level, vol) in GLOBAL_MORE.items():
+        r = 0.55 * market + gl_rng.normal(0, vol, len(idx)) * 0.89
+        data[k] = level * np.exp(np.cumsum(r) - np.cumsum(r)[-1])
     # Policy rates step, they do not drift: one 25bp cut 40 sessions ago.
     for k, rate in POLICY.items():
         data[k] = np.where(np.arange(len(idx)) < len(idx) - 40, rate + 0.25, rate)
@@ -133,6 +145,8 @@ def demo_note() -> Note:
             "primary market stayed open.",
             "Implied volatility rose off a low base without inverting the term "
             "structure, which caps the stress read.",
+            "Asia and Europe closed before the weakest stretch of New York and "
+            "hand tomorrow's open an adjustment still to make.",
         ],
         "equities": "The decline was broad but far from uniform. The gap between "
         "the leading and lagging sector stayed inside the range typical of a "
@@ -171,6 +185,24 @@ def demo_note() -> Note:
         "session and missed the final leg down. Asia had set the tone from the "
         "open, with the China bloc trading its own domestic agenda. The clock "
         "leaves European indices with an adjustment to make at tomorrow's open.",
+        "europe": "Europe traded a session of its own. The broad STOXX Europe "
+        "600 kept pace with the euro area benchmark, so the move was not a "
+        "story about a handful of large exporters.\n\n"
+        "The periphery held up better than the core, and the Bund drifted with "
+        "the Treasury long end rather than against it.",
+        "asia": "Japan set the tone in Asia, with the yen doing less of the work "
+        "than usual. Greater China traded its own domestic agenda, with Hong "
+        "Kong and the mainland moving apart.\n\n"
+        "India and Southeast Asia were the steadier corner of the region, while "
+        "Korea and Taiwan followed the semiconductor complex.",
+        "emerging": "Latin America tracked commodities more than it tracked New "
+        "York. Turkey, Israel and South Africa each traded on local drivers, "
+        "which kept the emerging bloc from moving as one.",
+        "central_banks": "Policy rates are on hold across most of the developed "
+        "world, with the easing cycle concentrated in the banks that started "
+        "highest. The table above carries the last move and its date for each.\n\n"
+        "Ten-year yields moved together across the major markets, and the "
+        "Treasury's premium over the Bund and the JGB held steady.",
         "correlation": "The matrix is the check on the narrative read of the "
         "session. A stable correlation between equities and the Treasury long end "
         "says the market is still pricing a common discount-rate factor. When "
@@ -191,6 +223,7 @@ def demo_note() -> Note:
             "US price data and the pass-through to breakeven inflation.",
             "European open and the adjustment left over from the US close.",
             "Volatility term structure. An inversion changes the read.",
+            "Tokyo and Hong Kong opens, the first markets to trade the US close.",
         ],
         "linkedin": "US equities closed lower, but the number that mattered "
         "today was not in the equity market. It was at the long end of the "

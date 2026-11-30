@@ -180,6 +180,83 @@ def _bis(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame
     return wide[[a for a in wide.columns if a in keys]].rename(columns=keys)
 
 
+MOF_URLS = ("https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/"
+            "historical/jgbcme_all.csv",
+            "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/"
+            "jgbcme.csv")
+
+
+def _get(url: str) -> str:
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return r.read().decode("utf-8-sig", errors="replace")
+
+
+def _rows(text: str, sep: str, date_re: str, fmt: str, col: int = 1,
+          comma_decimal: bool = False) -> pd.Series:
+    """Date and value pairs from a provider's CSV, skipping its header and
+    note lines; a blank or '.' or '-' value is no print."""
+    import re
+    out = {}
+    for ln in text.splitlines():
+        f = [c.strip().strip('"') for c in ln.split(sep)]
+        if len(f) <= col or not re.fullmatch(date_re, f[0]):
+            continue
+        v = f[col].replace(",", ".") if comma_decimal else f[col]
+        try:
+            out[pd.Timestamp(dt.datetime.strptime(f[0], fmt))] = float(v)
+        except ValueError:
+            continue
+    return pd.Series(out, dtype=float).sort_index()
+
+
+def _official_one(ticker: str, start: dt.date, end: dt.date) -> pd.Series:
+    src, code = ticker.split(":", 1)
+    if src == "bbk":      # Deutsche Bundesbank
+        flow, key = code.split("/", 1)
+        txt = _get(f"https://api.statistiken.bundesbank.de/rest/data/{flow}/{key}"
+                   f"?format=csv&startPeriod={start.isoformat()}")
+        s = _rows(txt, ";", r"\d{4}-\d{2}-\d{2}", "%Y-%m-%d", comma_decimal=True)
+    elif src == "boe":    # Bank of England
+        txt = _get("https://www.bankofengland.co.uk/boeapps/database/"
+                   "_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom="
+                   f"{start.strftime('%d/%b/%Y')}&Dateto=now&SeriesCodes={code}"
+                   "&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N")
+        s = _rows(txt, ",", r"\d{2} \w{3} \d{4}", "%d %b %Y")
+    elif src == "mof":    # Ministry of Finance Japan: history, then this month
+        txt = "\n".join(_get(u) for u in MOF_URLS)
+        head = next(ln for ln in txt.splitlines() if ln.startswith("Date,"))
+        s = _rows(txt, ",", r"\d{4}/\d{1,2}/\d{1,2}", "%Y/%m/%d",
+                  col=head.split(",").index(code))
+    elif src == "boc":    # Bank of Canada Valet
+        txt = _get(f"https://www.bankofcanada.ca/valet/observations/{code}/csv"
+                   f"?start_date={start.isoformat()}")
+        s = _rows(txt, ",", r"\d{4}-\d{2}-\d{2}", "%Y-%m-%d")
+    else:
+        raise ValueError(f"unknown official source {src!r}")
+    s = s[~s.index.duplicated(keep="last")]
+    return s[(s.index >= pd.Timestamp(start)) & (s.index <= pd.Timestamp(end))]
+
+
+def _official(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame:
+    """Sovereign yields from the issuers' own daily publications, each asked
+    for once more after a pause if it fails."""
+    out = {}
+    for i in instrs:
+        for attempt in (1, 2):
+            try:
+                s = _official_one(i.ticker, start, end)
+                if not s.empty:
+                    out[i.key] = s
+                break
+            except Exception as e:  # noqa: BLE001
+                log.warning("%s failed (attempt %d): %s", i.ticker, attempt, e)
+                if attempt == 1:
+                    time.sleep(5)
+    return pd.DataFrame(out)
+
+
 def _bloomberg(instrs: list[Instrument], start, end) -> pd.DataFrame:
     """Extension point. Wire blpapi or Refinitiv here in production.
 
@@ -190,7 +267,8 @@ def _bloomberg(instrs: list[Instrument], start, end) -> pd.DataFrame:
     return pd.DataFrame()
 
 
-PROVIDERS = {"yahoo": _yahoo, "fred": _fred, "bis": _bis, "bloomberg": _bloomberg}
+PROVIDERS = {"yahoo": _yahoo, "fred": _fred, "bis": _bis, "official": _official,
+             "bloomberg": _bloomberg}
 
 
 def load(asof: dt.date | None = None) -> MarketFrame:

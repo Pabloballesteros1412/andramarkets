@@ -31,7 +31,7 @@ Risk score: {score} ({label})   Series with no print: {missing}
 FX analysis: {fx}
 
 ATTACHMENTS
-1. Research note, A4, 5 pages.
+1. Research note, A4, 8 pages.
 2. LinkedIn carousel, 8 pages. Upload as a Document post.
 3. TikTok stills, {tiktok_count} PNGs at 1080x1920. Upload as a photo post.
 {fx_attachment}

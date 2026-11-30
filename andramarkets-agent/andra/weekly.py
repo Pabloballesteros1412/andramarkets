@@ -417,7 +417,7 @@ WEEKLY_FIELDS = ("headline", "standfirst", "takeaways", "narrative", "macro",
 WEEKLY_LISTS = ("takeaways",)
 
 WEEKLY_SYSTEM = SYSTEM.replace(
-    "You write the daily US market close note for Andra Markets",
+    "You write the daily global markets close note for Andra Markets",
     "You write the weekly market review for Andra Markets").replace(
     "Write like a strategist typing a note at 4:30pm",
     "Write like a strategist closing the book on a Friday")
