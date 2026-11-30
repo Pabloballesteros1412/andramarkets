@@ -76,10 +76,27 @@ def curve(mf: MarketFrame) -> dict:
     out["shift"] = {k: d1(k) for k in ("ust2y", "ust5y", "ust10y", "ust30y")
                     if d1(k) is not None}
     if out["shift"]:
-        v = list(out["shift"].values())
-        out["move_type"] = ("parallel shift" if max(v) - min(v) < 3 else
-                            "bear steepening" if v[-1] > v[0] else "flattening")
+        out["move_type"] = move_type(list(out["shift"].values()))
     return out
+
+
+def move_type(v: list) -> str:
+    """The curve's move from its daily changes in bp, short tenor first.
+
+    Bull when every yield fell or held, bear when every yield rose or held,
+    twist when the ends moved in opposite directions; steepening or flattening
+    from the long end against the short. Every steepening was once labelled
+    "bear steepening", so notes on days when all yields fell called the move
+    bearish (13 notes between September and November 2026).
+    """
+    if max(v) - min(v) < 3:
+        return "parallel shift"
+    shape = "steepening" if v[-1] > v[0] else "flattening"
+    if all(x <= 0 for x in v):
+        return f"bull {shape}"
+    if all(x >= 0 for x in v):
+        return f"bear {shape}"
+    return f"twist {shape}"
 
 
 def movers(mf: MarketFrame, block: str = "watchlist", n: int = 5) -> dict:
