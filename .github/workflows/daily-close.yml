@@ -53,6 +53,10 @@ jobs:
         working-directory: andramarkets-agent
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Branch tip, not the commit fixed at dispatch: a queued run must
+          # see the publish marker the previous run pushed.
+          ref: ${{ github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
