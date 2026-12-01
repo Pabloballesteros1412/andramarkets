@@ -74,6 +74,14 @@ def fetch_second_source(asof: dt.date, keys=tuple(STOOQ)) -> dict[str, pd.Series
     """Each key series from Stooq, the last three weeks. A series that cannot
     be read is left out: the check then reports it as unavailable."""
     start = asof - dt.timedelta(days=21)
+    # One request first: when the source cannot be reached at all (it timed
+    # out on every series from GitHub's runners on 1 December 2026), the run
+    # waits for one short timeout, not for thirteen long ones.
+    try:
+        first = _stooq_one(STOOQ[keys[0]], start, asof, timeout=8)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Second source not reachable (%s): cross-check unavailable.", e)
+        return {}
 
     def one(key):
         try:
@@ -83,7 +91,7 @@ def fetch_second_source(asof: dt.date, keys=tuple(STOOQ)) -> dict[str, pd.Series
             return key, pd.Series(dtype=float)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        got = dict(pool.map(one, keys))
+        got = {keys[0]: first, **dict(pool.map(one, keys[1:]))}
     return {k: s for k, s in got.items() if not s.empty}
 
 

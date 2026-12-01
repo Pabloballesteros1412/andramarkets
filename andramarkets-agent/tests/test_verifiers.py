@@ -312,6 +312,18 @@ def test_stooq_csv_is_read_and_anything_else_is_empty():
     assert crosscheck.parse_stooq("Exceeded the daily hits limit").empty
 
 
+def test_unreachable_second_source_costs_one_short_timeout(monkeypatch):
+    calls = []
+
+    def down(symbol, start, end, timeout=15):
+        calls.append((symbol, timeout))
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(crosscheck, "_stooq_one", down)
+    assert crosscheck.fetch_second_source(dt.date(2026, 12, 1)) == {}
+    assert calls == [("^spx", 8)]
+
+
 def test_second_source_within_tolerance_passes(dec1):
     spx = next(r for r in dec1[0]["us_equity"] if r["key"] == "spx")
     prev = spx["last"] / (1 + spx["chg"] / 100)
