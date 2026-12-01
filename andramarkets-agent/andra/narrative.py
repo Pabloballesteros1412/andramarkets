@@ -88,6 +88,36 @@ move that happened after it closed. A row marked off_session did not print
 for this session (a holiday, or a print not yet published): say so, and do
 not describe its change as today's move.
 
+CLAIMS
+After you write, every sentence is checked against the fact pack, and the
+note is not published while one fails. So:
+- A row marked off_session, or whose as_of is not the session date, is not
+  today's print. On most days that is every Treasury yield, the breakevens
+  and several other sovereigns. When you quote one, or describe a move in it,
+  give its date in the same paragraph ("as of 30 November", "Monday's
+  close"); "yesterday" or "the prior session" is not a date. Where curve or
+  sovereign_spreads carries delta null, give the level and no direction.
+- Never quote a row marked suspect.
+- Currencies: in a USD/XXX pair a rise is the dollar gaining and the other
+  currency losing. usd_returns.ccy_chg is the local currency's own move
+  against the dollar: positive means it strengthened.
+- Runs of sessions come only from technicals.streak_sessions: +3 is three
+  sessions up, -1 is a single session down. An instrument without that figure
+  gets no "straight", "consecutive", "in a row" or "keeps falling". A streak
+  was broken only when prior_streak_sessions says there was one.
+- "Led", "best", "worst", "laggard", "weakest", "widest", "tightest" have to
+  be true of the whole table they are about, not of the names you picked.
+- Only the instruments listed in extremes are at a 52-week high or low.
+- In dollar terms an index did worse than locally only when chg_usd is below
+  chg_local.
+- spx_correlation_60d is measured over 60 sessions: say so whenever you quote
+  it, and never present it as how markets moved today.
+- A spread narrows when it moves toward zero: a spread of -18bp that goes to
+  -22bp has widened.
+- Calendar: copy each event's time exactly as given, name its day from its
+  weekday field and no other day, and give the period it refers to only as
+  the event states it.
+
 ===headline===
 8 to 13 words. A claim with content, not a label.
 
@@ -434,6 +464,53 @@ def write(facts: dict, max_attempts: int = 3) -> Note:
     err = RuntimeError(f"no usable reply after {max_attempts} attempts: {last_error}")
     err.usage = usage  # what the failed attempts cost, for the manifest
     raise err
+
+
+def rewrite_sections(facts: dict, note: Note, failures: list, client=None) -> Note:
+    """One more turn for the sections the claim check rejected. The model
+    gets the exact list of failures and returns those sections only; the rest
+    of the note is kept as it was. The figure check runs again on the whole
+    note, and a rewrite that brings in a figure the pack does not hold is
+    thrown away. Raises when the reply is unusable."""
+    sections = [f for f in FIELDS if any(x.section == f for x in failures)]
+    if not sections:
+        return note
+    if client is None:
+        from anthropic import Anthropic
+        client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"].strip())
+    current = _as_tagged({f: note.content.get(f) for f in sections})
+    listed = "\n".join(
+        f"{n}. [{x.section}] {x.message}\n   Sentence: {x.sentence}\n"
+        f"   The fact pack says: {x.expected}\n   Written: {x.found}"
+        for n, x in enumerate((x for x in failures if x.section in sections), 1))
+    prompt = (
+        f"{SCHEMA}\n\nVerified fact pack for the session. This is the only "
+        f"admissible source of figures:\n\n"
+        f"{json.dumps(facts, ensure_ascii=False, default=str)}\n\n"
+        f"These sections of the note were already written:\n\n{current}\n\n"
+        f"The claim check rejected the following. Each one contradicts the "
+        f"fact pack or is not supported by it:\n\n{listed}\n\n"
+        f"Return only these sections, each in full after its tag: "
+        f"{', '.join(sections)}. Correct each rejected sentence from the fact "
+        f"pack, or remove the claim. Keep everything else in those sections as "
+        f"it is. Do not introduce any figure that is not in the pack.")
+    r = _metered(note.usage, client.messages.create, model=MODEL, max_tokens=MAX_TOKENS,
+                 system=SYSTEM, messages=[{"role": "user", "content": prompt}],
+                 thinking=THINKING)
+    txt = "".join(getattr(b, "text", "") for b in r.content if b.type == "text").strip()
+    if not txt or r.stop_reason == "max_tokens":
+        raise ValueError(f"rewrite carried no usable text (stop: {r.stop_reason}).")
+    new = parse_reply(txt, fields=sections)
+    missing = [f for f in sections if f not in new]
+    if missing:
+        raise ValueError(f"rewrite is incomplete: no {', '.join(missing)}.")
+    content = {**note.content, **new}
+    bad = audit(content, facts)
+    added = [b for b in bad if b not in note.unsupported]
+    if added:
+        log.warning("Rewrite discarded: it brought in figures not in the pack: %s", added)
+        return note
+    return Note(content, not bad, bad, note.attempts, note.usage)
 
 
 def write_without_model(facts: dict) -> Note:

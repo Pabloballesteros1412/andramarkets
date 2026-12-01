@@ -29,6 +29,7 @@ import re
 
 import pandas as pd
 
+from .analytics import moving_averages, round_facts
 from .narrative import (MAX_TOKENS, MODEL, SYSTEM, THINKING, Note, _metered,
                         audit, parse_reply)
 from .universe import BLOCKS
@@ -141,10 +142,9 @@ def _vs_usd(chg: float | None, usd_base: bool) -> float | None:
     return _r(100.0 * (1.0 / (1.0 + chg / 100.0) - 1.0) if usd_base else chg)
 
 
-def _levels(s: pd.Series, snap_row) -> dict:
+def _levels(s: pd.Series, snap_row, ma50: float | None, ma200: float | None) -> dict:
     lv = {"high_1m": s.tail(21).max(), "low_1m": s.tail(21).min(),
-          "ma50": s.tail(50).mean() if len(s) >= 50 else None,
-          "ma200": s.tail(200).mean() if len(s) >= 200 else None,
+          "ma50": ma50, "ma200": ma200,
           "high_52w": snap_row["high52"], "low_52w": snap_row["low52"]}
     return {k: _r(v, 5) for k, v in lv.items()}
 
@@ -182,7 +182,7 @@ def fx_facts(mf) -> dict:
         usd_base = name.startswith("USD/")
         s = mf.px[key].dropna()
         last = float(r["last"])
-        levels = _levels(s, r)
+        levels = _levels(s, r, *moving_averages(mf, key))
         corr = None
         if ust2y is not None:
             joined = pd.concat([s.pct_change(), ust2y], axis=1).dropna().tail(60)
@@ -216,7 +216,10 @@ def fx_facts(mf) -> dict:
             return None
         r = mf.snap.loc[key]
         return {"last": _r(r["last"]), "d1_bp": _r(r["chg"], 1),
-                "w1_bp": _r(r["w1"], 1), "m1_bp": _r(r["m1"], 1)}
+                "w1_bp": _r(r["w1"], 1), "m1_bp": _r(r["m1"], 1),
+                # FRED publishes after the close: the yield and its move are
+                # those of this date, which is often not the session's.
+                "as_of": str(r["date"]), "off_session": str(r["date"]) != target}
 
     ranked = {}
     for h in ("d1", "w1", "m1"):
@@ -224,7 +227,7 @@ def fx_facts(mf) -> dict:
                      key=lambda p: p["ccy_vs_usd"][h], reverse=True)
         ranked[h] = [{"currency": p["currency"], "vs_usd": p["ccy_vs_usd"][h]} for p in got]
     main = sorted((p for p in pairs if p["z"] is not None), key=lambda p: -abs(p["z"]))[:4]
-    return {
+    return round_facts({
         "date": target,
         "pairs": pairs,
         "us_rates": {"fed": fed, "ust2y": us("ust2y"), "ust10y": us("ust10y")},
@@ -233,7 +236,7 @@ def fx_facts(mf) -> dict:
         "banks_without_rate": banks_missing,
         "pairs_without_print": missing,
         "pairs_off_session": [p["key"] for p in pairs if p["off_session"]],
-    }
+    })
 
 
 # ------------------------------------------------------------------ checks

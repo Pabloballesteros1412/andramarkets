@@ -27,6 +27,13 @@ on:
           passed), nothing committed or archived. For testing the writers.
         type: boolean
         default: false
+      accept:
+        description: >-
+          Series reviewed by hand and released, by key, comma-separated (for
+          example: brent). Only after a run was held by the cross-check and
+          its verification_report.json was read.
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -48,6 +55,8 @@ jobs:
       # Check runs name their artifacts andramarkets-check-<run id>, which
       # neither archive.py nor the site's importers pick up.
       ANDRA_CHECK: ${{ inputs.check || false }}
+      # Read by verifiers: series marked suspect that a person has reviewed.
+      ANDRA_ACCEPT_SUSPECT: ${{ inputs.accept || '' }}
     defaults:
       run:
         working-directory: andramarkets-agent
@@ -114,6 +123,9 @@ jobs:
           python archive.py out || echo "::warning::Permanent archive failed for this run. Run Actions > Archive backfill before its artifact expires in 90 days."
 
       - name: Archive the edition
+        # Also when the verifiers held the note (exit code 2): the artifact
+        # then carries verification_report.json and the drafts under held/.
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ANDRA_DEMO == 'true' && 'andramarkets-demo' || env.ANDRA_CHECK == 'true' && 'andramarkets-check' || 'andramarkets' }}-${{ github.run_id }}

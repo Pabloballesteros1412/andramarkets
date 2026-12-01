@@ -1,0 +1,432 @@
+"""The verifiers against the two days that went out wrong.
+
+The fact packs and notes of 30 November and 1 December 2026 are read from
+the archive (tests.yml fetches them; ANDRA_VERIFY_DAYS names the folder).
+Each of the fourteen errors found in them has its own test: the verifier has
+to name it, with the section, the sentence and what the pack says. Tests on
+the real files are skipped where the files are not there.
+"""
+import datetime as dt
+import json
+import os
+import re
+import types
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import replay
+import run_daily
+import verifiers
+from andra import narrative
+from andra.analytics import fact_pack
+from andra.data import MarketFrame, snapshot
+from demo_fixture import demo_note, synthetic_frame
+from verifiers import claims, consistency, crosscheck, freshness
+
+ROOT = Path(__file__).resolve().parent.parent
+DAYS = Path(os.getenv("ANDRA_VERIFY_DAYS") or ROOT / "replay")
+
+
+def _day(date):
+    folder = DAYS / date / "input"
+    if not folder.is_dir():
+        pytest.skip(f"archived run of {date} not fetched ({folder})")
+    files = replay.load_folder(folder)
+    return files["facts"], files["note"]
+
+
+@pytest.fixture(scope="module")
+def nov30():
+    return _day("2026-11-30")
+
+
+@pytest.fixture(scope="module")
+def dec1():
+    return _day("2026-12-01")
+
+
+def _one(failures, check, series=None, section=None, text=None):
+    """The failure of that check (and series, section, sentence text)."""
+    got = [f for f in failures if f.check == check
+           and (series is None or f.series == series)
+           and (section is None or f.section == section)
+           and (text is None or text in f.sentence)]
+    assert got, f"no {check} failure for {series or section or text}: " \
+                f"{[(f.check, f.series, f.section) for f in failures]}"
+    return got[0]
+
+
+# ------------------------------------------------------------ the data (1-5)
+def test_01_treasury_change_of_another_day_used_as_todays(dec1):
+    facts, note = dec1
+    found = freshness.verify(facts)
+    f = _one(found, "stale_in_day_change", "ust2y")
+    assert f.section == "curve.shift.ust2y" and "2026-11-30" in f.message
+    assert _one(found, "stale_in_day_change", "ust10y").key_series
+    assert any(f.section == "curve.move_type" for f in found)
+    assert any(f.section.endswith("UK Gilt].delta") for f in found)
+    _one(found, "mixed_dates", "bund10")
+    # and the note, which described Monday's curve as Tuesday's
+    said = _one(claims.verify(note, facts), "bond_date", section="rates")
+    assert "2026-11-30" in said.message and "Monday" in said.expected
+    assert verifiers.blocking(found)
+
+
+def test_01_same_error_the_day_before(nov30):
+    facts, note = nov30
+    assert _one(freshness.verify(facts), "stale_in_day_change", "ust10y")
+    said = _one(claims.verify(note, facts), "bond_date", section="takeaways")
+    assert "shifted up roughly 9bp" in said.sentence and "2026-11-27" in said.message
+
+
+def test_02_brent_against_wti_and_against_a_second_source(dec1):
+    facts, _ = dec1
+    f = _one(crosscheck.coherence(facts), "wti_brent", "brent")
+    assert f.severity == "suspect" and "-3.83%" in f.found and "+4.77%" in f.found
+    # The real closes: 90.44 on 30 November, 94.79 on 1 December.
+    second = {"brent": pd.Series([90.44, 94.79], index=pd.to_datetime(
+        ["2026-11-30", "2026-12-01"]))}
+    found, detail = crosscheck.compare(facts, second)
+    f = _one(found, "second_source", "brent")
+    assert detail["brent"]["status"] == "suspect" and detail["brent"]["second_chg"] == 4.81
+    assert detail["spx"]["status"] == "unavailable"
+    checked = verifiers.verify_facts(json.loads(json.dumps(facts)), second)
+    assert checked["status"]["cross_source"] == "suspect"
+    assert "brent" in {f.series for f in verifiers.blocking(checked["failures"])}
+
+
+def test_02_marked_suspect_and_released_by_accept(dec1, monkeypatch):
+    facts = json.loads(json.dumps(dec1[0]))
+    verifiers.verify_facts(facts, None)
+    assert next(r for r in facts["commodities"] if r["key"] == "brent")["suspect"] is True
+    monkeypatch.setenv("ANDRA_ACCEPT_SUSPECT", "brent, wti")
+    facts = json.loads(json.dumps(dec1[0]))
+    checked = verifiers.verify_facts(facts, None)
+    assert "suspect" not in next(r for r in facts["commodities"] if r["key"] == "brent")
+    assert not [f for f in checked["failures"] if f.check == "wti_brent"]
+
+
+def test_03_two_moving_averages_for_one_instrument(dec1):
+    found = consistency.verify(dec1[0])
+    f = next(f for f in found if f.check == "moving_average" and "ma50" in f.message)
+    assert f.series == "dxy" and "102.38" in f.found and "102.7111" in f.found
+    assert any(f.check == "moving_average" and "ma200" in f.message for f in found)
+
+
+def test_04_unrounded_figures(dec1, nov30):
+    found = [f for f in consistency.verify(dec1[0]) if f.check == "rounding"]
+    assert any(f.found == "4.999999999999982" and f.section == "curve.shift.ust2y"
+               for f in found)
+    found = [f for f in consistency.verify(nov30[0]) if f.check == "rounding"]
+    assert any(f.found == "295.1600036621094" for f in found)
+
+
+def test_05_observation_dated_after_the_session(nov30):
+    found = [f for f in freshness.verify(nov30[0]) if f.check == "as_of_after_session"]
+    assert any(f.section.startswith("central_banks[") and f.found == "2026-12-01"
+               for f in found)
+    assert any(f.series == "usdchf" for f in found)
+
+
+# ----------------------------------------------------------- the note (6-14)
+@pytest.fixture(scope="module")
+def said(dec1):
+    return claims.verify(dec1[1], dec1[0])
+
+
+def test_06_franc_strengthened_with_usdchf_up(said):
+    f = _one(said, "fx_direction", "usdchf")
+    assert f.section == "europe" and "the franc firmed" in f.sentence
+    assert "USD/CHF +1.13%" in f.expected
+
+
+def test_07_lost_further_in_dollar_terms_when_it_lost_less(said):
+    f = _one(said, "dollar_terms", "nifty")
+    assert "lost further in dollar terms" in f.sentence
+    assert "-0.45%" in f.expected and "-0.98%" in f.expected
+
+
+def test_08_israeli_index_put_down_to_lira_strength(said):
+    f = _one(said, "fx_direction", "usdtry")
+    assert f.section == "emerging" and "TA-125" in f.sentence
+    assert "fell" in f.message
+
+
+def test_09_second_consecutive_decline_with_a_streak_of_one(said):
+    f = _one(said, "streak", "hsi", text="second consecutive decline")
+    assert f.expected == "streak_sessions = -1"
+    _one(said, "streak", "hsi", text="second straight session")
+
+
+def test_10_led_by_an_index_that_was_fourth_of_six(said):
+    f = _one(said, "ranking", "rut")
+    assert f.section == "equities" and "4th of 6" in f.message
+
+
+def test_10_weakest_technical_picture_when_another_is_worse(said):
+    f = _one(said, "ranking", "nky")
+    assert "weakest technical picture" in f.sentence and "Hang Seng" in f.message
+
+
+def test_11_lqd_placed_in_the_extremes_table(said):
+    f = _one(said, "extremes", "lqd", section="desk_view")
+    assert "extremes table" in f.sentence and "US investment grade" in f.message
+
+
+def test_12_gilt_spread_narrowing_while_it_widened(said):
+    f = _one(said, "spread_direction", "gilt10")
+    assert "narrowing further" in f.sentence and "-22.6bp" in f.message
+
+
+def test_12_snapped_a_streak_that_is_not_in_the_pack(said):
+    f = _one(said, "streak", "ftse")
+    assert "snapped" in f.sentence
+
+
+def test_13_credit_third_straight_session_without_a_streak(said):
+    f = _one(said, "streak", section="standfirst")
+    assert "third straight session" in f.sentence and f.expected == "no streak claim"
+
+
+def test_13_gold_keeps_selling_after_one_session(said):
+    f = _one(said, "streak", "gold", section="headline")
+    assert f.expected == "streak_sessions = -1"
+
+
+def test_13_sixty_day_correlations_given_as_todays(said):
+    f = _one(said, "correlation", section="correlation")
+    assert "today" in f.sentence and "60" in f.expected
+
+
+def test_14_calendar_time_copied_wrong(said):
+    f = _one(said, "calendar_time")
+    assert f.found == "4:00am" and f.expected == "5:00 am"
+    assert f.series == "Unemployment rate, Oct 2026"
+
+
+def test_14_november_pmi_given_as_december(said):
+    f = _one(said, "calendar_period")
+    assert f.found == "December" and "PMI" in f.series
+
+
+def test_14_thursday_when_the_next_day_is_wednesday(said):
+    f = _one(said, "weekday")
+    assert f.found == "Thursday" and "Wednesday 2026-12-02" in f.expected
+
+
+def test_every_claim_failure_names_its_section_and_sentence(said):
+    assert len(said) >= 18
+    for f in said:
+        assert f.section in narrative.FIELDS and f.sentence and f.expected and f.found
+
+
+# ------------------------------------------- the same sentences, put right
+RIGHT = {
+    "headline": "Tech rally lifts US stocks while credit and gold fall",
+    "europe": ("Switzerland's SMI gained +0.77% locally but lost ground for a "
+               "dollar-based holder, down -0.36%, as the franc weakened against the "
+               "dollar.\n\nThe UK's FTSE 100 gained +0.84%, to within -1.15% of its "
+               "52-week high."),
+    "international": ("Jakarta's Composite led at +1.52%; the Nifty 50 lagged at "
+                      "-0.98%, and lost less in dollar terms, -0.45%, as the rupee "
+                      "gained.\n\nThe Hang Seng and Shanghai Composite both fell."),
+    "equities": "All six major US benchmarks rose, led by the Nasdaq 100's +1.69%.",
+    "central_banks": ("The UST trades through the Gilt, at -22.6bp, with the Gilt "
+                      "yield as of 27 November and the Treasury as of 30 November."),
+    "correlation": ("Over the last 60 sessions the S&P 500 has moved closely with "
+                    "Canada (0.81)."),
+    "watching": ["5:00am New York, euro area unemployment rate for October, prior 6.5%.",
+                 "Wednesday: US GDP at 8:30am New York."],
+    "rates": ("As of Monday 30 November, the latest Treasury print, the 2-year "
+              "yield stood at 4.74% and the 10-year at 4.93%."),
+}
+
+
+def test_corrected_sentences_pass(dec1):
+    assert claims.verify(RIGHT, dec1[0]) == []
+
+
+# ---------------------------------------------------- fixed at the source
+def _late_treasuries(date=dt.date(2026, 12, 1)):
+    """The demo frame with the day's Treasury and Gilt prints not in yet."""
+    mf = synthetic_frame(date)
+    raw = mf.px.copy()
+    late = [c for c in raw.columns if c.startswith("ust")] + ["gilt10"]
+    raw.loc[raw.index[-1], late] = np.nan
+    return MarketFrame(px=raw.ffill(), snap=snapshot(raw), asof=date, missing=[], raw=raw)
+
+
+def test_no_change_of_the_day_from_late_treasuries():
+    facts = fact_pack(_late_treasuries())
+    cur = facts["curve"]
+    assert cur["shift"] == {} and "move_type" not in cur
+    assert cur["2s10s"]["delta"] is None and cur["2s10s"]["as_of"] == "2026-11-30"
+    spreads = {r["name"]: r for r in facts["sovereign_spreads"]}
+    bund = spreads["UST 10-year over German Bund"]
+    assert bund["delta"] is None and bund["mixed_dates"] is True
+    row = next(r for r in facts["treasury_curve"] if r["key"] == "ust10y")
+    assert row["as_of"] == "2026-11-30" and row["off_session"] is True
+    checked = verifiers.verify_facts(facts)
+    assert checked["status"]["freshness"] == "passed"
+    assert not verifiers.blocking(checked["failures"])
+    assert facts["off_session_reasons"]["ust10y"] == "not_yet_published"
+
+
+def test_fact_pack_is_rounded_and_has_one_average_per_instrument():
+    mf = _late_treasuries()
+    facts = fact_pack(mf)
+    from andra import fx
+    facts["fx_analysis"] = fx.fx_facts(mf)
+    found = consistency.verify(facts)
+    assert [f for f in found if f.check in ("rounding", "moving_average")] == []
+    assert not re.search(r"-0(?:\.0+)?(?![.\d])", json.dumps(facts))
+
+
+def test_rows_after_the_session_are_dropped(monkeypatch):
+    # Yahoo dates a currency's bar on the next UTC day: it must not reach the pack.
+    from andra import data
+    import inspect
+    assert "raw.index <= pd.Timestamp(asof)" in inspect.getsource(data.load)
+    facts = fact_pack(_late_treasuries())
+    assert [f for f in freshness.verify(facts) if f.check == "as_of_after_session"] == []
+
+
+def test_holiday_is_told_from_a_late_print():
+    # 26 November 2026 is Thanksgiving: New York shut, London open.
+    day = dt.date(2026, 11, 26)
+    assert freshness.explain("spx", day) == "holiday"
+    assert freshness.explain("ftse", day) == "late"
+    assert freshness.explain("ust10y", dt.date(2026, 12, 1)) == "not_yet_published"
+
+
+def test_stooq_csv_is_read_and_anything_else_is_empty():
+    text = ("Date,Open,High,Low,Close,Volume\n2026-11-30,91.2,92.0,90.1,90.44,1000\n"
+            "2026-12-01,90.5,95.1,90.4,94.79,1200\n")
+    s = crosscheck.parse_stooq(text)
+    assert list(s.index.strftime("%Y-%m-%d")) == ["2026-11-30", "2026-12-01"]
+    assert s.iloc[-1] == 94.79
+    assert crosscheck.parse_stooq("No data").empty
+    assert crosscheck.parse_stooq("Exceeded the daily hits limit").empty
+
+
+def test_second_source_within_tolerance_passes(dec1):
+    spx = next(r for r in dec1[0]["us_equity"] if r["key"] == "spx")
+    prev = spx["last"] / (1 + spx["chg"] / 100)
+    second = {"spx": pd.Series([prev, spx["last"] * 1.0002], index=pd.to_datetime(
+        ["2026-11-30", "2026-12-01"]))}
+    found, detail = crosscheck.compare(dec1[0], second)
+    assert found == [] and detail["spx"]["status"] == "passed"
+
+
+# ------------------------------------------------- rewrite, and the hold
+class FakeClient:
+    """Stands in for the Anthropic client: records the call, returns text."""
+
+    def __init__(self, text):
+        self.text, self.calls = text, []
+        self.messages = types.SimpleNamespace(create=self.create)
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return types.SimpleNamespace(
+            content=[types.SimpleNamespace(type="text", text=self.text)],
+            stop_reason="end_turn",
+            usage=types.SimpleNamespace(input_tokens=10, output_tokens=5))
+
+
+def test_rewrite_returns_only_the_failed_sections(dec1):
+    facts, content = dec1
+    note = narrative.Note(dict(content), True, [], 1)
+    failures = [f for f in claims.verify(content, facts) if f.section == "headline"]
+    client = FakeClient("===headline===\nTech rally lifts US stocks while credit and gold fall\n")
+    new = narrative.rewrite_sections(facts, note, failures, client=client)
+    call = client.calls[0]
+    assert call["thinking"] == {"type": "disabled"} and "temperature" not in call
+    assert call["max_tokens"] == narrative.MAX_TOKENS
+    assert "keep selling off" in call["messages"][0]["content"]
+    assert "streak_sessions = -1" in call["messages"][0]["content"]
+    assert new.content["headline"].startswith("Tech rally lifts")
+    assert new.content["europe"] == content["europe"]
+    assert not [f for f in claims.verify(new.content, facts) if f.section == "headline"]
+    assert new.usage["calls"] == 1
+
+
+def test_rewrite_that_brings_in_a_new_figure_is_discarded(dec1):
+    facts, content = dec1
+    note = narrative.Note(dict(content), True, [], 1)
+    failures = [f for f in claims.verify(content, facts) if f.section == "headline"]
+    client = FakeClient("===headline===\nGold falls 12.34% as credit sells off\n")
+    assert narrative.rewrite_sections(facts, note, failures, client=client) is note
+
+
+def _live_run(monkeypatch, tmp_path, frame, write):
+    """run_daily as a live run, with the data, the second source, the
+    calendar and the writer replaced. No network, no model, no email."""
+    from andra import data
+    monkeypatch.setattr(data, "load", lambda date: frame(date))
+    monkeypatch.setattr(crosscheck, "fetch_second_source", lambda date: {})
+    monkeypatch.setattr(run_daily, "_calendar", lambda date, live=True: [])
+    monkeypatch.setattr(narrative, "write", write)
+    monkeypatch.setattr(run_daily, "_edition", lambda: pytest.fail("edition consumed"))
+    monkeypatch.setattr(run_daily, "_mark_published", lambda d: pytest.fail("marked"))
+    rc = run_daily.main(["--no-mail", "--force", "--out", str(tmp_path)])
+    return rc, json.loads((tmp_path / "verification_report.json").read_text())
+
+
+def test_wrong_brent_holds_the_note_before_the_model_is_called(monkeypatch, tmp_path):
+    def frame(date):
+        mf = synthetic_frame(date)
+        px = mf.px.copy()
+        px.loc[px.index[-1], "brent"] = px["brent"].iloc[-2] * 0.91
+        px.loc[px.index[-1], "wti"] = px["wti"].iloc[-2] * 1.02
+        return MarketFrame(px=px, snap=snapshot(px), asof=date, missing=[])
+
+    rc, report = _live_run(monkeypatch, tmp_path, frame,
+                           lambda facts: pytest.fail("model called"))
+    assert rc == 2 and report["held"] is True
+    assert report["verifiers"]["cross_source"] == "suspect"
+    assert "brent" in report["suspect_series"] and "brent" in report["reason"]
+    f = next(f for f in report["failures"] if f["check"] == "wti_brent")
+    assert f["key_series"] and f["expected"] and f["found"]
+    assert not list(tmp_path.glob("AndraMarkets_*.pdf"))
+    assert not list(tmp_path.glob("facts_*.json"))       # nothing archive.py would keep
+    assert list((tmp_path / "held").glob("facts_*.json"))
+
+
+def test_claim_still_wrong_after_two_rewrites_holds_the_note(monkeypatch, tmp_path):
+    rewrites = []
+
+    def write(facts):
+        chf = next(r for r in facts["fx"] if r["key"] == "usdchf")
+        wrong = "firmed" if chf["chg"] > 0 else "weakened"
+        content = dict(demo_note().content)
+        content["fx"] = f"The franc {wrong} against the dollar on the session."
+        return narrative.Note(content, True, [], 1)
+
+    def rewrite(facts, note, failures, client=None):
+        rewrites.append([f.check for f in failures])
+        return note
+
+    monkeypatch.setattr(narrative, "rewrite_sections", rewrite)
+    rc, report = _live_run(monkeypatch, tmp_path, synthetic_frame, write)
+    assert rc == 2 and report["held"] is True
+    assert rewrites == [["fx_direction"], ["fx_direction"]] and report["retries"] == 2
+    assert report["verifiers"]["claims"] == "failed"
+    f = report["failures"][-1]
+    assert (f["check"], f["section"], f["series"]) == ("fx_direction", "fx", "usdchf")
+    assert "The franc" in f["sentence"] and f["expected"]
+    assert list((tmp_path / "held").glob("note_*.json"))
+    assert not list(tmp_path.glob("AndraMarkets_*.pdf"))
+
+
+def test_demo_run_reports_verification_in_the_manifest():
+    facts = fact_pack(synthetic_frame(dt.date(2026, 12, 1)))
+    checked = verifiers.verify_facts(facts)
+    left = verifiers.verify_note(demo_note().content, facts)
+    block = verifiers.summary(checked, left, 0, False, 0.1)
+    assert block["verifiers"] == {"freshness": "passed", "cross_source": "passed",
+                                  "consistency": "passed", "claims": "passed"}
+    assert block["retries"] == 0 and block["held"] is False

@@ -37,9 +37,10 @@ def test_archived_frame_gives_back_the_archived_figures():
     facts = fact_pack(mf)
     for block, key in (("us_equity", "spx"), ("treasury_curve", "ust10y"), ("fx", "eurusd")):
         old, new = _row(FACTS, block, key), _row(facts, block, key)
-        assert new["last"] == pytest.approx(old["last"], abs=1e-3)
-        assert new["chg"] == pytest.approx(old["chg"], abs=1e-3)
-        assert new["ytd"] == pytest.approx(old["ytd"], abs=1e-3)
+        # To the pack's stored precision: 2 decimals (currency pairs 4).
+        assert new["last"] == pytest.approx(old["last"], abs=6e-3)
+        assert new["chg"] == pytest.approx(old["chg"], abs=6e-3)
+        assert new["ytd"] == pytest.approx(old["ytd"], abs=6e-3)
     # Each print keeps its own date: the curve printed the day before.
     assert _row(facts, "treasury_curve", "ust10y")["off_session"] is True
     assert _row(facts, "us_equity", "spx")["off_session"] is False
