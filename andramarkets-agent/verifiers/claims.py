@@ -330,6 +330,12 @@ def streaks(section, sentence, facts, ctx) -> list[Failure]:
         run = tech[key]["streak_sessions"]
         near = sentence[max(0, m.start() - 30):m.end() + 30]
         said = 1 if _GAIN.search(near) else -1 if _LOSS.search(near) else 0
+        # True of another instrument named before it: the nearest name is
+        # not always the subject, so the claim stands.
+        others = [tech[k]["streak_sessions"] for _, _, k in instruments(sentence)
+                  if _ < m.start() and k in tech and k != key]
+        if any(abs(r) == n and not (said and said * r < 0) for r in others):
+            continue
         if abs(run) != n or (said and said * run < 0):
             fail(key, f"The note gives {name(key)} a run of {n} sessions"
                  f"{' up' if said > 0 else ' down' if said < 0 else ''}; "
@@ -604,8 +610,17 @@ def membership(section, sentence, facts, ctx) -> list[Failure]:
         name = ctx["rows"].get(key, {}).get("name")
         t = ctx["tech"].get(key) or {}
         dist = t.get("from_high52_pct" if side == "high" else "from_low52_pct")
-        ok = (name in (highs if side == "high" else lows)
-              or (dist is not None and abs(dist) <= EXTREME_TOL))
+
+        def there(k):
+            d = (ctx["tech"].get(k) or {}).get(
+                "from_high52_pct" if side == "high" else "from_low52_pct")
+            return (ctx["rows"].get(k, {}).get("name") in (highs if side == "high" else lows)
+                    or (d is not None and abs(d) <= EXTREME_TOL))
+
+        # "USD/CNY eased even as the dollar index climbed, and the pair sits
+        # at a 52-week low": the nearest name is not always the subject. The
+        # claim stands if it is true of any instrument named before it.
+        ok = any(there(k) for _, _, k in found if _ < m.start())
         if name and not ok:
             out.append(Failure(
                 CLAIMS, "extremes",

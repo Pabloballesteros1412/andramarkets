@@ -249,6 +249,16 @@ def test_corrected_sentences_pass(dec1):
     assert claims.verify(RIGHT, dec1[0]) == []
 
 
+def test_claim_true_of_another_instrument_in_the_sentence_passes(dec1):
+    # Held the 1 December check run: "the pair" is USD/CNY, which is at its
+    # low, not the dollar index named just before it.
+    ok = {"fx": "USD/CNY eased 0.17% even as the broader dollar index climbed, "
+                "and the pair sits at a 52-week low on the extremes list."}
+    assert claims.verify(ok, dec1[0]) == []
+    bad = {"fx": "The dollar index climbed and sits at a 52-week low."}
+    assert [f.check for f in claims.verify(bad, dec1[0])] == ["extremes"]
+
+
 # ---------------------------------------------------- fixed at the source
 def _late_treasuries(date=dt.date(2026, 12, 1)):
     """The demo frame with the day's Treasury and Gilt prints not in yet."""
