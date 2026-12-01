@@ -278,6 +278,7 @@ def main(argv: list[str] | None = None) -> int:
     v0 = time.monotonic()
     claim_failures = verifiers.verify_note(note.content, facts)
     retries = 0
+    rounds = [[f.as_dict() for f in claim_failures]]     # what each pass found
     while claim_failures and retries < 2 and live and mode == "model":
         retries += 1
         log.warning("Claim check: %d failure(s), rewrite %d of 2: %s", len(claim_failures),
@@ -288,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:  # noqa: BLE001
             log.exception("Rewrite %d failed.", retries)
         claim_failures = verifiers.verify_note(note.content, facts)
+        rounds.append([f.as_dict() for f in claim_failures])
     v_seconds += time.monotonic() - v0
     log.info("Claim check: %s (%d rewrite(s)).",
              "passed" if not claim_failures else f"FAILED, {len(claim_failures)} left", retries)
@@ -346,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
         f"after {retries} rewrite(s)" if claim_failures else "") if x)
     v_report = verifiers.build_report(date.isoformat(), checked, claim_failures, retries,
                                       held and live, reason, v_seconds)
+    v_report["claim_rounds"] = rounds
     if held and live:
         return _hold(out_dir, date, facts, note.content, v_report, mail=not args.no_mail)
     if held:

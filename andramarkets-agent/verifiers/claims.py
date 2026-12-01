@@ -375,9 +375,9 @@ def streaks(section, sentence, facts, ctx) -> list[Failure]:
 
 
 # ----------------------------------------------------------------- rankings
-_GLOBAL = re.compile(r"\b(?:anywhere|any (?:market|index|region)|in the world|"
-                     r"global set|every region|all regions|across regions|"
-                     r"tracked today|covered today|every index)\b", re.I)
+_GLOBAL = re.compile(r"\b(?:anywhere|in the world|worldwide|global set|"
+                     r"of any (?:market|index|region)|across (?:all|every) regions?)\b",
+                     re.I)
 _REGIONAL = re.compile(r"\b(?:regional|region|regionwide|in Asia|in Europe|Asian|"
                        r"European|hemisphere)\b", re.I)
 _LED_BY = re.compile(r"\bled by\b", re.I)
@@ -800,6 +800,12 @@ def bond_dates(section, paragraph, facts, ctx) -> list[Failure]:
             continue
         for group, rx in _BOND_GROUPS.items():
             m = rx.search(sentence)
+            # "The front of the curve" in a paragraph on the VIX is its own
+            # term structure: a bare "curve" needs rates around it.
+            if m and "curve" in m.group(0).lower() and "treasury" not in m.group(0).lower() \
+                    and not re.search(r"Treasur|yield|2s10s|5s30s|3m10y|\b\d+-year\b",
+                                      sentence, re.I):
+                continue
             if m:
                 check("Treasury yields" if group == "treasury"
                       else "breakevens and real yields",
@@ -884,6 +890,20 @@ def calendar(section, sentence, facts, ctx) -> list[Failure]:
     ahead = section == "watching" or _AHEAD.search(sentence)
     allowed = ctx["calendar_weekdays"] if ahead else ctx["weekdays"]
     for m in _WEEKDAY.finditer(sentence):
+        day = m.group(1)
+        # A day before the session is the date of an older print ("Monday's
+        # close", "as of Friday"), never the day the session's moves happened.
+        if (day in allowed and not ahead and day != f"{ctx['session']:%A}"
+                and day not in ctx["calendar_only_weekdays"]
+                and not m.group(0).endswith("'s")
+                and not re.search(r"\b(?:as of|published|dated|from|since|last|on)\s+"
+                                  r"(?:\w+\s+)?$", sentence[:m.start()], re.I)
+                and not any(k in ctx["stale"] for _, _, k in instruments(sentence))
+                and not any(rx.search(sentence) for rx in _BOND_GROUPS.values())):
+            fail("weekday", f"The note puts something on {day}; the session is a "
+                 f"{ctx['session']:%A}, and {day} is only the date of older prints.",
+                 f"the session is {ctx['session']:%A} {ctx['session'].isoformat()}", day)
+            continue
         if m.group(1) not in allowed:
             nxt = sorted({e["date"] for e in events if e.get("date")})
             fail("weekday", f"The note names {m.group(1)}; no date in the pack falls on one.",
@@ -961,6 +981,9 @@ def context(facts: dict) -> dict:
                              | {_cal.day_name[d.weekday()] for d in (
                                  session, session - dt.timedelta(
                                      days=3 if session.weekday() == 0 else 1))},
+        "calendar_only_weekdays": {
+            _cal.day_name[dt.date.fromisoformat(e["date"]).weekday()]
+            for e in facts.get("calendar") or [] if e.get("date")},
         "earlier": [],
     }
 

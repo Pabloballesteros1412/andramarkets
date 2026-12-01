@@ -259,6 +259,28 @@ def test_claim_true_of_another_instrument_in_the_sentence_passes(dec1):
     assert [f.check for f in claims.verify(bad, dec1[0])] == ["extremes"]
 
 
+def test_vix_curve_is_not_the_treasury_curve(dec1):
+    ok = {"volatility": "VIX fell -12.29% and its 9-day cousin fell too, both signaling "
+                        "the front of the curve richened less than the rest."}
+    assert [f.check for f in claims.verify(ok, dec1[0])] == []
+    bad = {"rates": "The curve flattened, with the 2-year yield up 5bp."}
+    assert [f.check for f in claims.verify(bad, dec1[0])] == ["bond_date"]
+
+
+def test_best_in_its_own_region_is_not_ranked_against_the_world(dec1):
+    ok = {"takeaways": ["Europe closed higher across every index, and the FTSE MIB's "
+                        "+1.30% led gains among the euro-area and UK benchmarks."]}
+    assert claims.verify(ok, dec1[0]) == []
+
+
+def test_session_moves_put_on_the_day_before(dec1):
+    bad = {"linkedin": "US equities closed broadly higher Monday, with the Nasdaq 100 up 1.69%."}
+    assert [f.check for f in claims.verify(bad, dec1[0])] == ["weekday"]
+    ok = {"linkedin": "The Nikkei closed below Monday's close. US equities closed "
+                      "higher Tuesday."}
+    assert claims.verify(ok, dec1[0]) == []
+
+
 # ---------------------------------------------------- fixed at the source
 def _late_treasuries(date=dt.date(2026, 12, 1)):
     """The demo frame with the day's Treasury and Gilt prints not in yet."""
