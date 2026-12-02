@@ -7,7 +7,7 @@ import pandas as pd
 
 from andra import data
 from andra.analytics import fact_pack
-from andra.universe import APAC
+from andra.universe import APAC, all_instruments
 
 
 def fake_yfinance(monkeypatch, closes, meta):
@@ -44,6 +44,52 @@ def test_metadata_after_the_session_is_ignored(monkeypatch):
     assert s.index[-1] == pd.Timestamp("2026-10-20")
     assert s.iloc[-1] == 64075.42
     assert stamp is None
+
+
+def fake_future(monkeypatch, closes, price, prior_close, when):
+    """BZ=F as Yahoo serves it: the daily bars, and a one-day chart whose
+    metadata carries the prior close of the contract now in front."""
+    class Ticker:
+        def __init__(self, symbol):
+            self.ticker = symbol
+            self.history_metadata = {
+                "regularMarketPrice": price, "exchangeTimezoneName": "America/New_York",
+                "regularMarketTime": int(when.timestamp())}
+
+        def history(self, period=None, **kw):
+            if period == "1d":
+                self.history_metadata = {"chartPreviousClose": prior_close}
+            idx = pd.DatetimeIndex(list(closes), tz="America/New_York")
+            return pd.DataFrame({"Close": list(closes.values())}, index=idx)
+
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=Ticker))
+
+
+BRENT = next(i for i in all_instruments() if i.key == "brent")
+SETTLED = pd.Timestamp("2026-12-02 16:56:16", tz="America/New_York")
+# 1 December is the February contract's close, 2 December the March one's.
+ROLLED = {"2026-11-30": 95.66, "2026-12-01": 94.79, "2026-12-02": 93.0}
+
+
+def test_roll_day_change_is_on_one_contract(monkeypatch):
+    fake_future(monkeypatch, ROLLED, 93.0, 92.18, SETTLED)
+    s, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    assert s.loc["2026-12-01"] == 92.18
+    assert round(100 * (s.iloc[-1] / s.iloc[-2] - 1), 2) == 0.89
+
+
+def test_no_roll_leaves_the_closes_alone(monkeypatch):
+    fake_future(monkeypatch, ROLLED, 93.0, 94.79, SETTLED)
+    s, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    assert s.loc["2026-12-01"] == 94.79
+
+
+def test_a_past_session_is_not_rewritten(monkeypatch):
+    # Reporting on 1 Dec with today's chart: its prior close is another day's.
+    fake_future(monkeypatch, {k: ROLLED[k] for k in list(ROLLED)[:2]}, 93.0, 92.18,
+                SETTLED)
+    s, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 1))
+    assert s.loc["2026-11-30"] == 95.66
 
 
 def test_rows_carry_their_own_date_and_flag():
