@@ -279,6 +279,8 @@ _CONTINUES = re.compile(
     r"(?:(?P<down>selling(?: off)?|falling|sliding|declining|losing|dropping)|"
     r"(?P<up>rising|climbing|rallying|gaining|advancing))\b", re.I)
 _SNAPPED = re.compile(r"\b(?:snapp?ed|broke|ended|halted)\b[^.;]{0,50}?\b(?:streak|run)\b", re.I)
+_PRIOR_RUN = re.compile(r"\b(?:prior|previous|preceding|preceded|followed|before|"
+                        r"earlier)\b", re.I)
 _GAIN = re.compile(r"\b(?:gains?|rises?|advances?|up|higher|winning|positive|rally|"
                    r"rallies|increases?)\b", re.I)
 _LOSS = re.compile(r"\b(?:declines?|falls?|loss(?:es)?|losing|down|lower|drops?|"
@@ -335,6 +337,12 @@ def streaks(section, sentence, facts, ctx) -> list[Failure]:
         others = [tech[k]["streak_sessions"] for _, _, k in instruments(sentence)
                   if _ < m.start() and k in tech and k != key]
         if any(abs(r) == n and not (said and said * r < 0) for r in others):
+            continue
+        # "a seventh straight gain that followed a two-session losing streak":
+        # the run before this one, which the pack carries too.
+        prior = tech[key].get("prior_streak_sessions")
+        if (prior is not None and abs(prior) == n and not (said and said * prior < 0)
+                and _PRIOR_RUN.search(sentence[max(0, m.start() - 40):m.end() + 40])):
             continue
         if abs(run) != n or (said and said * run < 0):
             fail(key, f"The note gives {name(key)} a run of {n} sessions"
@@ -585,6 +593,9 @@ _AT_EXTREME = re.compile(
     r"(?:52-week|one-year|1-year|12-month)\s+(?P<side>high|low)s?\b"
     r"|\ba (?:fresh|new) (?:52-week|one-year|1-year|12-month)\s+(?P<side2>high|low)\b", re.I)
 EXTREME_TOL = 0.5      # percent from the 52-week high or low, as fresh_extremes
+# "Gold rose even as the dollar closed at a 52-week high": the dollar on its
+# own is the dollar index, not the instrument named before it.
+_THE_DOLLAR = re.compile(r"\b(?:the|US) dollar\b(?! index)", re.I)
 
 
 def membership(section, sentence, facts, ctx) -> list[Failure]:
@@ -602,6 +613,8 @@ def membership(section, sentence, facts, ctx) -> list[Failure]:
                     section, sentence,
                     expected=f"highs: {sorted(highs)}; lows: {sorted(lows)}",
                     found=name, series=key))
+    found = sorted(found + [(m.start(), m.end(), "dxy")
+                            for m in _THE_DOLLAR.finditer(sentence)])
     for m in _AT_EXTREME.finditer(sentence):
         subject = _before(found, m.start())
         if not subject:

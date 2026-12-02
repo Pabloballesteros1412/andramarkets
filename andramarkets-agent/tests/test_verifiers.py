@@ -259,6 +259,43 @@ def test_claim_true_of_another_instrument_in_the_sentence_passes(dec1):
     assert [f.check for f in claims.verify(bad, dec1[0])] == ["extremes"]
 
 
+def _with_tech(facts, **rows):
+    out = json.loads(json.dumps(facts))
+    for t in out["technicals"]:
+        t.update(rows.get(t["key"], {}))
+    return out
+
+
+def test_the_run_before_this_one_can_be_stated(dec1):
+    # Held the 2 December note three times over: the pack had the Russell on
+    # +7 after a run of -2, and the sentence said exactly that.
+    facts = _with_tech(dec1[0], rut={"streak_sessions": 7, "prior_streak_sessions": -2})
+    for ok in ("a run that followed a prior two-session losing streak.",
+               "a sharp reversal from the two-session losing streak that preceded it.",
+               "a run that followed a two-session losing streak before that."):
+        text = "The Russell 2000 rose for a seventh straight session, " + ok
+        assert claims.verify({"takeaways": [text]}, facts) == []
+    bad = {"takeaways": ["The Russell 2000 is on a two-session losing streak."]}
+    assert [f.check for f in claims.verify(bad, facts)] == ["streak"]
+    bad = {"takeaways": ["The Russell 2000 rose for a seventh straight session, "
+                         "after a prior three-session losing streak."]}
+    assert [f.check for f in claims.verify(bad, facts)] == ["streak"]
+
+
+def test_the_dollar_at_a_high_is_not_the_instrument_named_before_it(dec1):
+    # Also 2 December: gold was 30.69% below its high, the dollar index at its own.
+    facts = _with_tech(dec1[0], gold={"from_high52_pct": -30.69},
+                       dxy={"from_high52_pct": 0.0})
+    ok = {"commodities": "Gold rose even as the dollar closed at a 52-week high; "
+                         "gold itself remains well below its own 52-week high."}
+    assert claims.verify(ok, facts) == []
+    bad = {"commodities": "Gold rose and closed at a 52-week high."}
+    assert [f.check for f in claims.verify(bad, facts)] == ["extremes"]
+    facts = _with_tech(facts, dxy={"from_high52_pct": -3.0})
+    facts["extremes"]["highs"].remove("Dollar index")
+    assert [f.series for f in claims.verify(ok, facts)] == ["dxy"]
+
+
 def test_vix_curve_is_not_the_treasury_curve(dec1):
     ok = {"volatility": "VIX fell -12.29% and its 9-day cousin fell too, both signaling "
                         "the front of the curve richened less than the rest."}
