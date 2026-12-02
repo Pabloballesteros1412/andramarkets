@@ -43,6 +43,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import verifiers
 from andra import render
 from andra.analytics import fact_pack
 from andra.session import (SessionError, check_requested, last_completed,
@@ -85,6 +86,38 @@ def _already_published(date: dt.date) -> bool:
 
 def _mark_published(date: dt.date) -> None:
     _marker().write_text(date.isoformat())
+
+
+def _hold(out_dir: Path, date: dt.date, facts: dict, content: dict | None,
+          report: dict, mail: bool) -> int:
+    """The verifiers stopped the note: nothing is composed, sent or published.
+    The report goes to out/verification_report.json and the drafts to
+    out/held/, which neither archive.py nor the site's importer reads. No
+    marker and no edition number, so a later run can still publish the day."""
+    stamp = date.strftime("%Y%m%d")
+    held = out_dir / "held"
+    held.mkdir(parents=True, exist_ok=True)
+    (held / f"facts_{stamp}.json").write_text(
+        json.dumps(facts, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    if content is not None:
+        (held / f"note_{stamp}.json").write_text(
+            json.dumps(content, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    file = out_dir / "verification_report.json"
+    file.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str),
+                    encoding="utf-8")
+    lines = [f"- [{f['verifier']}/{f['check']}] {f['message']}"
+             for f in report["failures"] if f["severity"] != "info"]
+    log.error("NOT PUBLISHED: %s", report["reason"])
+    for line in lines[:40]:
+        log.error("  %s", line)
+    if mail:
+        try:
+            from andra.mailer import send_alert
+            send_alert(date.isoformat(), report["reason"], lines[:40], str(file))
+            log.info("Alert sent to %s", os.environ["MAIL_TO"])
+        except Exception:  # noqa: BLE001
+            log.exception("The alert email could not be sent.")
+    return 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -178,7 +211,35 @@ def main(argv: list[str] | None = None) -> int:
         calendar = replay["facts"].get("calendar", [])
     else:
         calendar = _calendar(date, live=not args.demo)
+    # Each event's weekday, worked out from its date, so the writer never
+    # has to recall one.
+    for e in calendar:
+        if isinstance(e, dict) and e.get("date") and "weekday" not in e:
+            e["weekday"] = dt.date.fromisoformat(e["date"]).strftime("%A")
     facts["calendar"] = calendar
+
+    # 1b. Verification of the fact pack: freshness, cross-check, consistency.
+    # A failure on a key series holds the note here, before the model is
+    # paid for. Demo and replay runs are checked and reported, never held,
+    # and do not read the second source.
+    live = not (args.demo or replay)
+    v0 = time.monotonic()
+    second = None
+    if live:
+        from verifiers.crosscheck import fetch_second_source
+        second = fetch_second_source(date)
+        log.info("Second source: %d of the key series read.", len(second))
+    checked = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc))
+    v_seconds = time.monotonic() - v0
+    log.info("Fact verification: %s (%d finding(s)).", checked["status"],
+             len(checked["failures"]))
+    stop = verifiers.blocking(checked["failures"])
+    if stop and live:
+        reason = (f"{len(stop)} failure(s) on key series before writing: "
+                  + ", ".join(sorted({f.series for f in stop})))
+        return _hold(out_dir, date, facts, None, verifiers.build_report(
+            date.isoformat(), checked, [], 0, True, reason, v_seconds),
+            mail=not args.no_mail)
     mode = "model"
     usage = None
     carried = []
@@ -211,6 +272,27 @@ def main(argv: list[str] | None = None) -> int:
              usage["model_seconds"])
     log.info("Figure check: %s (%d attempts)",
              "passed" if note.audit_ok else f"FAILED {note.unsupported}", note.attempts)
+
+    # 2a. Verification of the note's claims. Up to two rewrites of the
+    # sections that failed, each with the exact list of what was wrong.
+    v0 = time.monotonic()
+    claim_failures = verifiers.verify_note(note.content, facts)
+    retries = 0
+    rounds = [[f.as_dict() for f in claim_failures]]     # what each pass found
+    while claim_failures and retries < 2 and live and mode == "model":
+        retries += 1
+        log.warning("Claim check: %d failure(s), rewrite %d of 2: %s", len(claim_failures),
+                    retries, "; ".join(f"[{f.section}] {f.message}" for f in claim_failures[:12]))
+        try:
+            from andra.narrative import rewrite_sections
+            note = rewrite_sections(facts, note, claim_failures)
+        except Exception:  # noqa: BLE001
+            log.exception("Rewrite %d failed.", retries)
+        claim_failures = verifiers.verify_note(note.content, facts)
+        rounds.append([f.as_dict() for f in claim_failures])
+    v_seconds += time.monotonic() - v0
+    log.info("Claim check: %s (%d rewrite(s)).",
+             "passed" if not claim_failures else f"FAILED, {len(claim_failures)} left", retries)
 
     # 2b. FX analysis. Its own fact pack, writer and figure check. A failure
     # here is logged and the close note still goes out without it.
@@ -249,6 +331,30 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:  # noqa: BLE001
         log.exception("FX analysis failed. The close note goes out without it.")
         fx_facts = fx_note = None
+
+    # 2c. The gate. The pack is checked again now that it carries the FX
+    # analysis (one moving average per instrument across both). Anything
+    # still failing on a key series, or any claim left, holds the note.
+    v0 = time.monotonic()
+    again = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc))
+    checked = {**again, "seconds": checked["seconds"] + again["seconds"]}
+    v_seconds += time.monotonic() - v0
+    stop = verifiers.blocking(checked["failures"])
+    held = bool(stop or claim_failures)
+    reason = "; ".join(x for x in (
+        f"{len(stop)} failure(s) on key series: "
+        + ", ".join(sorted({f.series for f in stop})) if stop else "",
+        f"{len(claim_failures)} claim(s) in the note still contradict the fact pack "
+        f"after {retries} rewrite(s)" if claim_failures else "") if x)
+    v_report = verifiers.build_report(date.isoformat(), checked, claim_failures, retries,
+                                      held and live, reason, v_seconds)
+    v_report["claim_rounds"] = rounds
+    if held and live:
+        return _hold(out_dir, date, facts, note.content, v_report, mail=not args.no_mail)
+    if held:
+        log.warning("Verification would hold this note on a live run: %s", reason)
+    (out_dir / "verification_report.json").write_text(
+        json.dumps(v_report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
     # 3 · Composition
     stamp = date.strftime("%Y%m%d")
@@ -325,6 +431,10 @@ def main(argv: list[str] | None = None) -> int:
         "model_calls": usage["calls"],
         "model_seconds": usage["model_seconds"],
         "run_seconds": round(time.monotonic() - started, 1),
+        # What each verifier found, how many rewrites the claim check asked
+        # for, and the time all of it added.
+        "verification": verifiers.summary(checked, claim_failures, retries, False,
+                                          v_seconds),
         # The FX analysis, kept apart from the close note's own tokens so the
         # monitor's cost comparison stays like for like. None if it failed.
         "fx": fx_check,

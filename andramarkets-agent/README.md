@@ -107,6 +107,11 @@ andra/
   render.py           HTML/CSS to PDF and PNG via Chromium
   social.py           captions, Unicode emphasis, pre-flight checks
   mailer.py           SMTP delivery
+verifiers/            the gate before anything is published (see below)
+  freshness.py        A: every figure dated, nothing from another day as today's move
+  crosscheck.py       B: key series against Stooq, WTI against Brent, yields against ETFs
+  consistency.py      C: one moving average per instrument, stored precision
+  claims.py           D: every sentence of the note against the fact pack
 templates/
   styles.css          design system
   report.html.j2      A4 note
@@ -240,5 +245,33 @@ score, missing series.
 - Yahoo offers no SLA and occasionally returns incomplete series. Quality
   control catches it and prints the count in the methodology section, but check
   the n/a count in the email.
-- The figure audit guarantees the numbers are traceable. It does not guarantee
-  the interpretation is right. Read the note before you post it.
+- The figure audit guarantees the numbers are traceable, and the verifiers
+  check the claims they can resolve (direction, streaks, rankings, spreads,
+  dates, calendar). Neither guarantees the interpretation is right. Read the
+  note before you post it.
+
+## Verification
+
+Every run passes four verifiers before anything is composed, sent or
+published. A, B and C run on the fact pack before the model is called; D runs
+on the note, and a sentence that contradicts the pack is sent back to the
+model with the exact error, up to two times, for the affected sections only.
+
+The note is held (no PDF, no email, no site, exit code 2) when A, B or C fail
+on a key series (S&P 500, Nasdaq 100, Dow, Russell 2000, VIX, WTI, Brent,
+gold, dollar index, EUR/USD, USD/JPY, Treasury 2 and 10 year) or when a claim
+still fails after the two rewrites. A held run writes
+`out/verification_report.json` (each failure with its section, sentence, what
+the pack says and what was found), keeps the drafts under `out/held/`, and
+sends an alert email. `.last_published` is not written, so the day's later
+run can still publish.
+
+A series the cross-check marks suspect can be released after a person has
+looked at it: Actions > Daily market close > Run workflow, with its key in
+`accept` (for example `brent`). The second source is Stooq's daily CSV, which
+needs no key; when it cannot be read the manifest says `unavailable` and the
+checks that need no second source still run.
+
+Every manifest carries a `verification` block: the result of each verifier
+(passed, failed, suspect, unavailable), the number of rewrites and the
+seconds it added.

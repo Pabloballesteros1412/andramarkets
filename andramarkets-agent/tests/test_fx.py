@@ -43,7 +43,8 @@ def test_currency_move_is_inverted_for_usd_base_pairs(facts):
     assert eur["ccy_vs_usd"]["d1"] == eur["d1"]
     # USD/JPY up x% is the yen down by 1 - 1/(1 + x).
     expect = 100 * (1 / (1 + jpy["d1"] / 100) - 1)
-    assert jpy["ccy_vs_usd"]["d1"] == pytest.approx(expect, abs=2e-3)
+    # Both figures are stored to 2 decimals.
+    assert jpy["ccy_vs_usd"]["d1"] == pytest.approx(expect, abs=1e-2)
     assert (jpy["ccy_vs_usd"]["d1"] > 0) == (jpy["d1"] < 0)
     assert pair(facts, "dxy")["ccy_vs_usd"] is None
 

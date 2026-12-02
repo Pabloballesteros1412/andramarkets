@@ -214,6 +214,11 @@ def _numbers(o, path=""):
         yield path, float(o)
 
 
+# Half a unit of the pack's coarsest stored precision (2 decimals): archives
+# written before the pack was rounded carry 3.
+ROUNDING = 0.0051
+
+
 def compare(old_facts: dict, new_facts: dict, tol: float = 0.0015) -> list[tuple]:
     """(path, archived, replay) for every figure that moved by more than tol
     (relative, or absolute below 1), plus figures present on one side only."""
@@ -221,9 +226,15 @@ def compare(old_facts: dict, new_facts: dict, tol: float = 0.0015) -> list[tuple
     out = []
     for k in sorted(set(a) | set(b)):
         x, y = a.get(k), b.get(k)
+        # prev was added to the rows after the first archives were written.
+        if x is None and k.endswith(".prev"):
+            continue
+        # A slope or spread rebuilt from yields stored to 0.01 (1bp a leg)
+        # can sit up to 1bp from the one computed before they were rounded.
+        spread = k.startswith(("curve.", "sovereign_spreads")) and k.endswith((".bp", ".delta"))
         if x is None or y is None:
             out.append((k, x, y))
-        elif abs(x - y) > tol * max(1.0, abs(x)):
+        elif abs(x - y) > (1.0 if spread else max(ROUNDING, tol * abs(x))):
             out.append((k, x, y))
     return out
 

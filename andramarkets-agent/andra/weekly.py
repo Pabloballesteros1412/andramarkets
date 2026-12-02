@@ -161,7 +161,12 @@ def _prior_rows(snap: Snapshot) -> dict[str, dict]:
             if last is None or chg is None:
                 continue
             rate = units.get(r["key"]) == "pct"
-            out[r["key"]] = {**r, "last": last - chg / 100 if rate else last / (1 + chg / 100)}
+            # The previous close itself when the pack carries it (from
+            # December 2026), otherwise the one its change implies.
+            prev = r.get("prev")
+            if prev is None:
+                prev = last - chg / 100 if rate else last / (1 + chg / 100)
+            out[r["key"]] = {**r, "last": prev}
     return out
 
 

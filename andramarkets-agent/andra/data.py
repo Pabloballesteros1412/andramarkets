@@ -317,6 +317,10 @@ def load(asof: dt.date | None = None) -> MarketFrame:
 
     raw = pd.concat(frames, axis=1).sort_index() if frames else pd.DataFrame()
     raw.index = pd.to_datetime(raw.index)
+    # Nothing dated after the session reported on. Yahoo hands back the next
+    # UTC day's bar for currencies once it has opened, which dated USD/CHF and
+    # the Fed's rate 1 December in the 30 November 2026 fact pack.
+    raw = raw[raw.index <= pd.Timestamp(asof)]
 
     # Two views of the same data, and the difference matters.
     #
