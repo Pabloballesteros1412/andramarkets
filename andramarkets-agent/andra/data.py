@@ -103,7 +103,45 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
         if (not last.empty and last.index[-1] == day
                 and abs(last.iloc[-1] - price) <= 1e-6 * max(1.0, abs(price))):
             stamp = ts.isoformat()
+        if ins.ticker.endswith("=F"):
+            s = _same_contract(t, s, day)
     return s, stamp
+
+
+ROLL_TOL = 0.001       # prior closes further apart than this are two contracts
+
+
+def _same_contract(t, s: pd.Series, day: pd.Timestamp) -> pd.Series:
+    """A continuous future's prior close, on the contract quoted today.
+
+    Yahoo's continuous tickers jump to the next delivery month with no
+    adjustment, so on a roll day the last two daily closes belong to two
+    different contracts and the session change is the gap between them, not a
+    move in the market. BZ=F rolled from February to March during the
+    2 December 2026 session and printed Brent at -1.88% on a day it rose about
+    1%. Asked for one day only, the chart quotes the prior close of the
+    contract now in front: when that differs from the prior daily bar, it
+    replaces it. Live sessions only, where `day` is the latest daily bar.
+    """
+    live = s.dropna()
+    if len(live) < 2 or live.index[-1] != day:
+        return s
+    try:
+        t.history(period="1d", interval="1d")
+        prev = (t.history_metadata or {}).get("chartPreviousClose")
+    except Exception as e:  # noqa: BLE001
+        # The closes already read are worth keeping without it.
+        log.warning("Yahoo %s: no prior close for the front contract: %s", t.ticker, e)
+        return s
+    before, last = live.index[-2], float(live.iloc[-1])
+    # A prior close equal to the last one is the chart already on its next
+    # session, not a roll.
+    if (prev and abs(prev / last - 1) > 1e-6
+            and abs(float(live.iloc[-2]) / prev - 1) > ROLL_TOL):
+        log.info("%s rolled to a new contract: prior close %g replaced by the "
+                 "new contract's %g.", t.ticker, live.iloc[-2], prev)
+        s.loc[before] = float(prev)
+    return s
 
 
 def _yahoo(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame:
