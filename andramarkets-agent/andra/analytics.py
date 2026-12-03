@@ -168,7 +168,8 @@ def _move(r) -> dict:
 def global_equities(mf: MarketFrame) -> dict:
     """Region by region: how many indices rose and fell, the average move,
     and the best and worst index. Only indices that printed for the session
-    reported on count; the rest are listed as closed."""
+    reported on count; the rest are listed as closed, which means a holiday
+    or a close not yet available (off_session_reasons says which)."""
     target = mf.asof.isoformat()
     regions, every = [], []
     for label, block in REGIONS:
@@ -383,6 +384,9 @@ PRICE_FIELDS = {"last", "prev", "ma50", "ma200", "high52", "low52", "high_1m",
 MOVE_FIELDS = {"chg", "ytd", "w1", "m1", "m3", "d1"}
 _META = {i.key: i for i in all_instruments()}
 FX_KEYS = {i.key for b in ("fx", "fx_more", "fx_local") for i in BLOCKS[b]} - {"dxy"}
+# Prices stored to 4 decimals: currencies, and XRP, which at 2 showed 0.95
+# for 0.9465 in the 2 December 2026 pack.
+FOUR_DECIMALS = FX_KEYS | {"xrp"}
 
 
 def decimals(field: str, unit: str = "px", fx: bool = False, parent: str = "") -> int:
@@ -401,7 +405,7 @@ def round_facts(o, unit: str = "px", fx: bool = False, field: str = "", parent: 
     if isinstance(o, dict):
         ins = _META.get(o.get("key")) if isinstance(o.get("key"), str) else None
         if ins:
-            unit, fx = ins.unit, ins.key in FX_KEYS
+            unit, fx = ins.unit, ins.key in FOUR_DECIMALS
         return {k: v if k == "calendar" else round_facts(v, unit, fx, k, field)
                 for k, v in o.items()}
     if isinstance(o, list):

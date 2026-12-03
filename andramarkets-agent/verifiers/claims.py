@@ -16,6 +16,8 @@ compares it with the pack:
     bond_dates       a yield not from the session quoted without its date
     closed_markets   "did not trade" for a market that was open
     calendar         times, weekdays and reference months against calendar
+    weekday_dates    a date given with the wrong day of the week
+    ahead_of         an index "ahead of" one that rose more
     suspect          a series marked suspect is not quoted
 
 A claim is flagged only when its subject and its figure can be identified in
@@ -282,6 +284,14 @@ _CONTINUES = re.compile(
     r"\b(?:keeps?|kept|still|continue[sd]?(?: to)?)\s+"
     r"(?:(?P<down>selling(?: off)?|falling|sliding|declining|losing|dropping)|"
     r"(?P<up>rising|climbing|rallying|gaining|advancing))\b", re.I)
+# A run with no count: "continuing a run of strength", "extending its winning
+# streak". The 2 December 2026 note said it of the KOSPI, which has no
+# streak data in the pack.
+_RUN_ON = re.compile(
+    r"\b(?:extend\w*|continu\w*|prolong\w*)\s+(?:its|their|a|the)\s+"
+    r"(?:(?P<up>winning|rising)\s+|(?P<down>losing|falling)\s+)?(?:streak|run)"
+    r"(?:\s+of\s+(?:(?P<up2>strength|gains)|(?P<down2>weakness|losses|declines)))?\b",
+    re.I)
 _SNAPPED = re.compile(r"\b(?:snapp?ed|broke|ended|halted)\b[^.;]{0,50}?\b(?:streak|run)\b", re.I)
 _PRIOR_RUN = re.compile(r"\b(?:prior|previous|preceding|preceded|followed|before|"
                         r"earlier|snapp?ed|snapping|broke|breaking|ended|ending|"
@@ -366,6 +376,20 @@ def streaks(section, sentence, facts, ctx) -> list[Failure]:
         elif tech[key]["streak_sessions"] * said < 2:
             run = tech[key]["streak_sessions"]
             fail(key, f"\"{m.group(0)}\" needs at least two sessions the same way; "
+                 f"{name(key)} has streak_sessions = {run:+d}.",
+                 f"streak_sessions = {run:+d}", m.group(0))
+    for m in _RUN_ON.finditer(sentence):
+        key = _subject(sentence, m.start(), ctx["earlier"])
+        if key is None:
+            continue
+        said = 1 if m["up"] or m["up2"] else -1 if m["down"] or m["down2"] else 0
+        run = (tech.get(key) or {}).get("streak_sessions")
+        if run is None:
+            fail(key, f"The pack has no streak_sessions for {name(key)}: "
+                 f"\"{m.group(0)}\" cannot be stated.", "no streak claim", m.group(0))
+        elif abs(run) < 2 or (said and said * run < 0):
+            fail(key, f"\"{m.group(0)}\" needs a run of at least two sessions"
+                 f"{' up' if said > 0 else ' down' if said < 0 else ''}; "
                  f"{name(key)} has streak_sessions = {run:+d}.",
                  f"streak_sessions = {run:+d}", m.group(0))
     for m in _SNAPPED.finditer(sentence):
@@ -773,13 +797,18 @@ _BOND_GROUPS = {
         r"\b(?:2|5|10|30)-year (?:rose|fell|sits|sat|is|at|up|down|holding|held)\b|"
         r"\b(?:2|5|10|30)-year Treasury\b|twist-(?:flatten|steepen)\w*|"
         r"(?:bull|bear) (?:flatten|steepen)\w*", re.I),
-    "breakevens": re.compile(r"breakevens?\b|\bTIPS\b|\breal (?:10-year )?yields?\b|5y5y", re.I),
+    "breakevens": re.compile(r"breakevens?\b|5y5y", re.I),
+    # Its own group: on 2 December 2026 the breakevens were of the session and
+    # the TIPS yield of the day before, and the note dated all four 1 December.
+    "real": re.compile(r"\bTIPS\b|\breal (?:10-year )?yields?\b", re.I),
 }
 _BOND_MOVE = re.compile(
     r"\b(?:rose|fell|rising|falling|shift\w*|flatten\w*|steepen\w*|higher|lower|eased|"
     r"climb\w*|widen\w*|narrow\w*|compress\w*|up|down|slipped|jumped|backed up)\b", re.I)
 _BOND_KEYS = {"treasury": ("ust2y", "ust5y", "ust10y", "ust30y", "ust3m"),
-              "breakevens": ("be5y", "be10y", "fwd5y5y", "real10y")}
+              "breakevens": ("be5y", "be10y", "fwd5y5y"), "real": ("real10y",)}
+_BOND_LABEL = {"treasury": "Treasury yields", "breakevens": "breakevens",
+               "real": "real yields"}
 
 
 def date_stated(text: str, day: dt.date) -> bool:
@@ -825,8 +854,7 @@ def bond_dates(section, paragraph, facts, ctx) -> list[Failure]:
                                       sentence, re.I):
                 continue
             if m:
-                check("Treasury yields" if group == "treasury"
-                      else "breakevens and real yields",
+                check(_BOND_LABEL[group],
                       [k for k in _BOND_KEYS[group] if k in ctx["stale"]]
                       or _BOND_KEYS[group], m.group(0))
         for s, e, key in instruments(sentence):
@@ -843,7 +871,8 @@ def bond_dates(section, paragraph, facts, ctx) -> list[Failure]:
 
 # ------------------------------------------------------------ closed markets
 _CLOSED = re.compile(r"^(?:'s)?(?:\s+\w+){0,3}?\s+(?:did not trade|was closed|were closed|"
-                     r"closed for (?:a|the) holiday|did not open)\b", re.I)
+                     r"closed for (?:a|the) holiday|did not open|did not print|"
+                     r"had no (?:print|session)|did not report)\b", re.I)
 
 
 def closed_markets(section, sentence, facts, ctx) -> list[Failure]:
@@ -970,10 +999,66 @@ def suspect(section, sentence, facts, ctx) -> list[Failure]:
     return out[:1]
 
 
+# ------------------------------------------------- a date and its weekday
+_DATED = re.compile(
+    r"\b(?P<wd>" + "|".join(_cal.day_name) + r")(?:'s)?(?: close)?,? \(?"
+    r"(?P<d>\d{1,2})(?:st|nd|rd|th)? (?P<m>" + "|".join(_MONTHS) + r")\b")
+
+
+def weekday_dates(section, sentence, facts, ctx) -> list[Failure]:
+    """ "Monday's close (1 December)": the date falls on that weekday. The
+    note of 2 December 2026 called Tuesday 1 December a Monday four times."""
+    out, session = [], ctx["session"]
+    for m in _DATED.finditer(sentence):
+        month = _MONTHS.index(m["m"]) + 1
+        try:    # the year that puts the date nearest the session
+            day = min((dt.date(session.year + y, month, int(m["d"])) for y in (-1, 0, 1)),
+                      key=lambda d: abs(d - session))
+        except ValueError:
+            continue
+        if _cal.day_name[day.weekday()] != m["wd"]:
+            out.append(Failure(
+                CLAIMS, "weekday_date",
+                f"{day.day} {m['m']} {day.year} is a {day:%A}, not a {m['wd']}.",
+                section, sentence, expected=f"{day:%A} {day.day} {m['m']}",
+                found=m.group(0)))
+    return out
+
+
+# ---------------------------------------------------- one index ahead of another
+_AHEAD_OF = re.compile(r"\b(?P<both>both )?ahead of\b", re.I)
+_NOT_TODAY = re.compile(r"\b(?:year|month|week|quarter|ytd|since)\b", re.I)
+
+
+def ahead_of(section, sentence, facts, ctx) -> list[Failure]:
+    """ "IBEX 35 added +0.91%, both ahead of Germany's DAX 40 at +0.95%": the
+    index named before rose more on the session than the one named after."""
+    if _NOT_TODAY.search(sentence):
+        return []
+    out, found = [], [f for f in instruments(sentence) if f[2] in ctx["equity"]]
+    for m in _AHEAD_OF.finditer(sentence):
+        after = [f for f in found if 0 <= f[0] - m.end() <= 25]
+        before = [f for f in found if f[1] <= m.start()][-(2 if m["both"] else 1):]
+        if not after or not before:
+            continue
+        b = ctx["equity"][after[0][2]]
+        for _, _, key in before:
+            a = ctx["equity"][key]
+            if key != after[0][2] and a["chg"] <= b["chg"]:
+                out.append(Failure(
+                    CLAIMS, "ahead_of",
+                    f"{a['name']} ({a['chg']:+.2f}%) is said to be ahead of "
+                    f"{b['name']} ({b['chg']:+.2f}%) on the session.",
+                    section, sentence,
+                    expected=f"{a['name']} {a['chg']:+.2f}%, {b['name']} {b['chg']:+.2f}%",
+                    found=sentence[m.start():after[0][1]], series=key))
+    return out
+
+
 # --------------------------------------------------------------------- run
 SENTENCE_CHECKS = (fx_direction, direction, streaks, rankings, membership,
                    dollar_terms, correlations, spreads, closed_markets, calendar,
-                   suspect)
+                   weekday_dates, ahead_of, suspect)
 
 
 def context(facts: dict) -> dict:

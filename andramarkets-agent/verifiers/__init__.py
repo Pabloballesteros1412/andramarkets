@@ -67,7 +67,7 @@ def verify_facts(facts: dict, second: dict | None = None,
     return {
         "failures": a + b + c,
         "status": {FRESHNESS: status(a), CROSS_SOURCE: cross, CONSISTENCY: status(c)},
-        "second_source": {"name": "stooq",
+        "second_source": {"name": "etf",
                           "state": ("not_requested" if second is None else
                                     "unavailable" if not second else "read"),
                           "series": detail},

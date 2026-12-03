@@ -390,26 +390,31 @@ def test_holiday_is_told_from_a_late_print():
     assert freshness.explain("ust10y", dt.date(2026, 12, 1)) == "not_yet_published"
 
 
-def test_stooq_csv_is_read_and_anything_else_is_empty():
-    text = ("Date,Open,High,Low,Close,Volume\n2026-11-30,91.2,92.0,90.1,90.44,1000\n"
-            "2026-12-01,90.5,95.1,90.4,94.79,1200\n")
-    s = crosscheck.parse_stooq(text)
-    assert list(s.index.strftime("%Y-%m-%d")) == ["2026-11-30", "2026-12-01"]
-    assert s.iloc[-1] == 94.79
-    assert crosscheck.parse_stooq("No data").empty
-    assert crosscheck.parse_stooq("Exceeded the daily hits limit").empty
+def test_a_fund_that_cannot_be_read_is_left_out(monkeypatch):
+    def one(symbol, start, end):
+        if symbol == "BNO":
+            raise TimeoutError("timed out")
+        return pd.Series([100.0, 101.0], index=pd.to_datetime(["2026-11-30", "2026-12-01"]))
+
+    monkeypatch.setattr(crosscheck, "_proxy_one", one)
+    got = crosscheck.fetch_second_source(dt.date(2026, 12, 1))
+    assert sorted(got) == sorted(k for k in crosscheck.PROXY if k != "brent")
 
 
-def test_unreachable_second_source_costs_one_short_timeout(monkeypatch):
-    calls = []
+def test_a_fund_with_no_bar_for_the_session_is_unavailable(dec1):
+    second = {"spx": pd.Series([100.0, 101.0], index=pd.to_datetime(
+        ["2026-11-27", "2026-11-30"]))}
+    found, detail = crosscheck.compare(dec1[0], second)
+    assert found == [] and detail["spx"]["status"] == "unavailable"
 
-    def down(symbol, start, end, timeout=15):
-        calls.append((symbol, timeout))
-        raise TimeoutError("timed out")
 
-    monkeypatch.setattr(crosscheck, "_stooq_one", down)
-    assert crosscheck.fetch_second_source(dt.date(2026, 12, 1)) == {}
-    assert calls == [("^spx", 8)]
+def test_an_index_a_point_from_its_fund_is_suspect(dec1):
+    spx = next(r for r in dec1[0]["us_equity"] if r["key"] == "spx")
+    second = {"spx": pd.Series([100.0, 100.0 * (1 + (spx["chg"] + 1.0) / 100)],
+                               index=pd.to_datetime(["2026-11-30", "2026-12-01"]))}
+    found, detail = crosscheck.compare(dec1[0], second)
+    assert _one(found, "second_source", "spx").severity == "suspect"
+    assert detail["spx"]["proxy"] == "SPY"
 
 
 def test_second_source_within_tolerance_passes(dec1):
@@ -530,3 +535,88 @@ def test_demo_run_reports_verification_in_the_manifest():
     assert block["verifiers"] == {"freshness": "passed", "cross_source": "passed",
                                   "consistency": "passed", "claims": "passed"}
     assert block["retries"] == 0 and block["held"] is False
+
+
+def test_a_date_carries_its_own_weekday(dec1):
+    # The 2 December note: "as of Monday's close (1 December)", four times.
+    for bad in ("Bitcoin, as of Monday's close (1 December), was roughly flat.",
+                "Japan's JGB yield is as of Monday (1 December).",
+                "The Gilt was last published on Tuesday 30 November."):
+        assert "weekday_date" in [f.check for f in claims.verify({"digital": bad}, dec1[0])]
+    ok = "Bitcoin, as of Tuesday's close (1 December), was roughly flat."
+    assert claims.verify({"digital": ok}, dec1[0]) == []
+
+
+def test_ahead_of_is_a_comparison_of_the_session(dec1):
+    rows = {r["key"]: r for r in dec1[0]["europe"]}
+    lo, hi = sorted((rows["dax"], rows["ibex"], rows["mib"]), key=lambda r: r["chg"])[::2]
+    bad = {"europe": f"The {lo['name']} moved {lo['chg']:+.2f}%, ahead of the "
+                     f"{hi['name']} at {hi['chg']:+.2f}%."}
+    assert [f.check for f in claims.verify(bad, dec1[0])] == ["ahead_of"]
+    ok = {"europe": f"The {hi['name']} moved {hi['chg']:+.2f}%, ahead of the "
+                    f"{lo['name']} at {lo['chg']:+.2f}%."}
+    assert claims.verify(ok, dec1[0]) == []
+    # Ahead of an event, or over another horizon, is not this comparison.
+    for ok in (f"The {lo['name']} was quiet ahead of the Fed.",
+               f"The {lo['name']} remains ahead of the {hi['name']} this year."):
+        assert claims.verify({"europe": ok}, dec1[0]) == []
+
+
+def test_breakevens_of_the_session_need_no_date(dec1):
+    facts = json.loads(json.dumps(dec1[0]))
+    for r in facts["breakevens"]:
+        stale = r["key"] == "real10y"
+        r.update(date="2026-11-30" if stale else facts["date"], off_session=stale,
+                 as_of="2026-11-30" if stale else facts["date"])
+    for name in ("series_off_session", "series_not_yet_published"):
+        facts[name] = sorted(set(facts[name]) - {"be5y", "be10y", "fwd5y5y"} | {"real10y"})
+    ok = {"rates": "Breakevens softened, the 10-year breakeven down 2bp."}
+    assert [f for f in claims.verify(ok, facts) if f.check == "bond_date"] == []
+    bad = {"rates": "The 10-year TIPS yield rose 10bp."}
+    assert [f.series for f in claims.verify(bad, facts) if f.check == "bond_date"] == ["real10y"]
+
+
+def test_a_fund_whose_bar_was_emptied_is_read_from_its_last_trade(monkeypatch):
+    class Ticker:
+        def __init__(self, symbol):
+            self.history_metadata = {
+                "regularMarketPrice": 738.75, "regularMarketTime": int(
+                    pd.Timestamp("2026-12-02 16:00", tz="America/New_York").timestamp())}
+
+        def history(self, **kw):
+            idx = pd.DatetimeIndex(["2026-12-01", "2026-12-02"], tz="America/New_York")
+            return pd.DataFrame({"Close": [739.05, np.nan]}, index=idx)
+
+    monkeypatch.setitem(__import__("sys").modules, "yfinance",
+                        types.SimpleNamespace(Ticker=Ticker))
+    s = crosscheck._proxy_one("SPY", dt.date(2026, 11, 11), dt.date(2026, 12, 2))
+    assert s.loc["2026-12-02"] == 738.75
+
+
+def test_a_run_with_no_count_needs_one_in_the_pack(dec1):
+    # The 2 December note: the KOSPI has no streak data in the pack.
+    facts = _with_tech(dec1[0], rut={"streak_sessions": 7, "prior_streak_sessions": -2},
+                       ndx={"streak_sessions": -1, "prior_streak_sessions": 3})
+    for bad in ("KOSPI rose +1.22%, continuing a run of strength in Korean equities.",
+                "The Nasdaq 100 fell, extending its losing streak.",
+                "The Russell 2000 slipped, extending its losing streak."):
+        assert [f.check for f in claims.verify({"international": bad}, facts)] == ["streak"]
+    ok = "The Russell 2000 rose again, extending its winning streak."
+    assert claims.verify({"equities": ok}, facts) == []
+
+
+def test_a_market_that_traded_did_print(dec1):
+    # The 2 December note: "The ASX 200 and NZX 50 did not print for this
+    # session." Both traded; their closes were not yet available.
+    facts = json.loads(json.dumps(dec1[0]))
+    for r in facts["apac"]:
+        if r["key"] in ("asx", "nz50"):
+            r.update(date="2026-11-30", as_of="2026-11-30", off_session=True)
+    facts["off_session_reasons"] = dict(facts.get("off_session_reasons") or {},
+                                        asx="late", nz50="late")
+    bad = {"international": "The ASX 200 and NZX 50 did not print for this session."}
+    assert [f.series for f in claims.verify(bad, facts)
+            if f.check == "closed_market"] == ["asx", "nz50"]
+    facts["off_session_reasons"]["nz50"] = "holiday"
+    ok = {"international": "New Zealand's NZX 50 was closed for a holiday."}
+    assert [f for f in claims.verify(ok, facts) if f.check == "closed_market"] == []

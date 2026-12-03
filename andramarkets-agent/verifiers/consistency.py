@@ -9,7 +9,7 @@
 """
 from __future__ import annotations
 
-from andra.analytics import FX_KEYS, _META, decimals
+from andra.analytics import FOUR_DECIMALS, _META, decimals
 
 from .common import CONSISTENCY, Failure
 
@@ -39,7 +39,7 @@ def _too_precise(o, unit="px", fx=False, field="", parent="", key="", path=""):
     if isinstance(o, dict):
         ins = _META.get(o.get("key")) if isinstance(o.get("key"), str) else None
         if ins:
-            unit, fx, key = ins.unit, ins.key in FX_KEYS, ins.key
+            unit, fx, key = ins.unit, ins.key in FOUR_DECIMALS, ins.key
         for k, v in o.items():
             if k != "calendar":
                 yield from _too_precise(v, unit, fx, k, field, k if k in _META else key,

@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field as dc_field
@@ -25,7 +26,8 @@ from dataclasses import dataclass, field as dc_field
 import numpy as np
 import pandas as pd
 
-from .universe import BLOCKS, Instrument, all_instruments, fx_only_keys
+from .universe import (BLOCKS, FX, FX_LOCAL, FX_MORE, Instrument, all_instruments,
+                       fx_only_keys)
 
 log = logging.getLogger("andra.data")
 WINDOW_DAYS = 400
@@ -105,10 +107,64 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
             stamp = ts.isoformat()
     if ins.ticker.endswith("=F") and meta.get("exchangeName"):
         s = _same_contract(ins.ticker, s, meta["exchangeName"])
+    if ins.ticker.endswith("=F") or ins.ticker == "DX-Y.NYB":   # trade into the evening
+        s = _settled(s, meta, end)
+    if ((ins.ticker in HOURLY_CLOSE or ins.ticker.endswith("-USD"))
+            and pd.isna(s.get(pd.Timestamp(end)))):
+        close = _hourly_close(t, end)
+        if close is not None:
+            s.loc[pd.Timestamp(end)] = close
+            s = s.sort_index()
     return s, stamp
 
 
+# Once the next bar has opened, Yahoo empties the close of the one before and
+# the metadata no longer holds it: digital assets after 00:00 UTC, Sydney
+# after its next open. The run of 2 December 2026, made at 18:55 New York,
+# quoted Bitcoin at the 1 December close and the ASX 200 as not printed. The
+# day's last hourly bar holds that close for these (within 0.04% for the
+# indices and 0.2% for digital assets over three months); for Wellington,
+# Seoul, Tokyo, Taipei or Singapore it does not, so they are left as they are.
+HOURLY_CLOSE = {"^AXJO", "^HSI", "^JKSE", "^KLSE", "^BSESN"}
+
+
+def _hourly_close(t, day: dt.date) -> float | None:
+    try:
+        h = t.history(start=day, end=day + dt.timedelta(days=2), interval="1h",
+                      auto_adjust=False)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Hourly bars not read: %s", e)
+        return None
+    if h is None or h.empty:
+        return None
+    c = h["Close"].astype(float).dropna()
+    c = c[[ts.date() == day for ts in c.index]]
+    return None if c.empty else float(c.iloc[-1])
+
+
+def _settled(s: pd.Series, meta: dict, end: dt.date) -> pd.Series:
+    """The session's settlement for a future read after the evening reopen.
+
+    From 18:00 New York the bar Yahoo dates today is the next trade date's
+    live price, and the settlement of the session just closed moves to
+    previousClose. The note of 2 December 2026, written at 18:55, gave silver
+    +2.74% and gold +1.12% on sessions that settled +3.36% and +1.43%.
+    Before the reopen previousClose is still the close of the day before,
+    which is how the two cases are told apart.
+    """
+    when, prev = meta.get("regularMarketTime"), meta.get("previousClose")
+    last, day = s.dropna(), pd.Timestamp(end)
+    if not when or prev is None or len(last) < 2 or last.index[-1] != day:
+        return s
+    ts = pd.Timestamp(when, unit="s", tz="UTC").tz_convert("America/New_York")
+    if ts.date() != end or ts.hour < 18 or abs(prev / last.iloc[-2] - 1) <= 1e-4:
+        return s
+    s.loc[day] = float(prev)
+    return s
+
+
 ROLL_TOL = 0.001       # prior closes further apart than this are two contracts
+MATCH_TOL = 0.002      # the contract in front is within this of the continuous close
 _MONTH_CODES = "FGHJKMNQUVXZ"
 
 
@@ -124,6 +180,12 @@ def _same_contract(ticker: str, s: pd.Series, exchange: str) -> pd.Series:
     matches the continuous one; when its prior close differs from the prior
     daily bar, it replaces it.
 
+    While the market trades, the two are read moments apart and a tick can
+    come between them (silver and copper went unmatched in an evening read
+    of 2 December 2026 and showed +4.50% and +3.03% for +3.36% and +1.49%).
+    So the match is the nearest delivery month within MATCH_TOL, not only an
+    exact one; neighbouring months sit several times further apart.
+
     Not the one-day chart's chartPreviousClose: once futures reopen at 18:00
     New York it is the session's settlement, not the prior day's close.
     """
@@ -132,6 +194,7 @@ def _same_contract(ticker: str, s: pd.Series, exchange: str) -> pd.Series:
     if len(live) < 2:
         return s
     day, before, last = live.index[-1], live.index[-2], float(live.iloc[-1])
+    best = None        # (gap to the continuous close, symbol, prior close)
     for n in range(7):
         year, month = divmod(day.year * 12 + day.month - 1 + n, 12)
         symbol = f"{ticker[:-2]}{_MONTH_CODES[month]}{year % 100:02d}.{exchange}"
@@ -144,13 +207,17 @@ def _same_contract(ticker: str, s: pd.Series, exchange: str) -> pd.Series:
         c.index = c.index.tz_localize(None).normalize()
         c = c[~c.index.duplicated(keep="last")]
         now, prev = c.get(day), c.get(before)
-        if pd.isna(now) or pd.isna(prev) or abs(now / last - 1) > 1e-4:
+        if pd.isna(now) or pd.isna(prev):
             continue
-        if abs(float(live.iloc[-2]) / prev - 1) > ROLL_TOL:
-            log.info("%s rolled to %s: prior close %g replaced by that contract's %g.",
-                     ticker, symbol, live.iloc[-2], prev)
-            s.loc[before] = float(prev)
-        break
+        gap = abs(now / last - 1)
+        if best is None or gap < best[0]:
+            best = (gap, symbol, float(prev))
+        if gap <= 1e-4:
+            break
+    if best and best[0] <= MATCH_TOL and abs(float(live.iloc[-2]) / best[2] - 1) > ROLL_TOL:
+        log.info("%s rolled to %s: prior close %g replaced by that contract's %g.",
+                 ticker, best[1], live.iloc[-2], best[2])
+        s.loc[before] = best[2]
     return s
 
 
@@ -342,6 +409,77 @@ def _bloomberg(instrs: list[Instrument], start, end) -> pd.DataFrame:
     return pd.DataFrame()
 
 
+# The Treasury posts the day's par yields on its own site that evening; FRED
+# carries them the next morning. Read from FRED alone, the note of 2 December
+# 2026 gave the curve of 1 December (10-year 5.06%, +13bp) on a day it closed
+# at 5.07%, +1bp.
+TREASURY_URL = "https://home.treasury.gov/sites/default/files/interest-rates/{}.xml"
+TREASURY = {"ust1m": "BC_1MONTH", "ust3m": "BC_3MONTH", "ust6m": "BC_6MONTH",
+            "ust1y": "BC_1YEAR", "ust2y": "BC_2YEAR", "ust3y": "BC_3YEAR",
+            "ust5y": "BC_5YEAR", "ust7y": "BC_7YEAR", "ust10y": "BC_10YEAR",
+            "ust20y": "BC_20YEAR", "ust30y": "BC_30YEAR", "real10y": "TC_10YEAR"}
+
+
+def _treasury(asof: dt.date) -> dict[str, float]:
+    """The session's par and real yields from the Treasury's daily files, to
+    two decimals as FRED carries them. Empty until the Treasury has posted."""
+    out = {}
+    for name, tag in (("yield", "BID_CURVE_DATE"), ("real_yield", "TIPS_CURVE_DATE")):
+        for day in _get(TREASURY_URL.format(name)).split("<G_NEW_DATE>")[1:]:
+            m = re.search(rf"<{tag}>([^<]+)<", day)
+            if not m or pd.to_datetime(m.group(1), format="%d-%b-%y").date() != asof:
+                continue
+            for key, col in TREASURY.items():
+                v = re.search(rf"<{col}>\s*([\d.]+)\s*<", day)
+                if v:
+                    out[key] = round(float(v.group(1)), 2)
+    return out
+
+
+# Yahoo's daily bar for a currency is at times a bad print: USD/IDR fell
+# 2.17% on 2 December 2026 on a day the rupiah barely moved, USD/BRL was 11%
+# from its level on 27 October. The ECB's reference rates are fixed at 14:15
+# Frankfurt, so a pair moves between the fix and the New York close, but not
+# this far: over the two years to December 2026 the majors were within 2.2%
+# of the same day's fix on all but a handful of days. The currencies read only
+# to put an index in dollars move little and print badly more often, so they
+# are held to a tighter band; outside it the index gets no dollar return.
+ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+FX_GAP, FX_LOCAL_GAP = 4.0, 1.0     # % between Yahoo's close and the ECB fix
+
+
+def _ecb_fixes() -> pd.DataFrame:
+    """Units of each currency per euro, by date."""
+    days = re.findall(r'<Cube time="([\d-]+)">(.*?)</Cube>\s*(?=<Cube time|</Cube>)',
+                      _get(ECB_URL), flags=re.S)
+    df = pd.DataFrame({d: dict(re.findall(r'currency="(\w+)" rate="([\d.]+)"', b))
+                       for d, b in days}).T.astype(float)
+    df.index = pd.to_datetime(df.index)
+    df["EUR"] = 1.0
+    return df.sort_index()
+
+
+def _drop_bad_fx(raw: pd.DataFrame, ecb: pd.DataFrame) -> pd.DataFrame:
+    """Blank a currency's latest print when it, or the close before it, sits
+    too far from that day's ECB fix: the session change cannot be trusted."""
+    local = {i.key for i in FX_LOCAL}
+    for ins in FX + FX_MORE + FX_LOCAL:
+        base, quote = ins.key[:3].upper(), ins.key[3:].upper()
+        if ins.key not in raw.columns or base not in ecb or quote not in ecb:
+            continue
+        s = raw[ins.key].dropna().tail(2)
+        fix = (ecb[quote] / ecb[base]).reindex(s.index)
+        gap = ((s / fix - 1) * 100).abs()
+        bad = gap[gap > (FX_LOCAL_GAP if ins.key in local else FX_GAP)]
+        if bad.empty:
+            continue
+        log.warning("%s: Yahoo %s against the ECB fix %s on %s, %.2f%% apart. "
+                    "Print dropped.", ins.name, s[bad.index[-1]],
+                    round(fix[bad.index[-1]], 4), bad.index[-1].date(), bad.iloc[-1])
+        raw.loc[list({s.index[-1], *bad.index}), ins.key] = np.nan
+    return raw
+
+
 PROVIDERS = {"yahoo": _yahoo, "fred": _fred, "bis": _bis, "official": _official,
              "bloomberg": _bloomberg}
 
@@ -365,6 +503,17 @@ def load(asof: dt.date | None = None) -> MarketFrame:
 
     raw = pd.concat(frames, axis=1).sort_index() if frames else pd.DataFrame()
     raw.index = pd.to_datetime(raw.index)
+    try:
+        for key, v in _treasury(asof).items():
+            if key in raw.columns:
+                raw.loc[pd.Timestamp(asof), key] = v
+        raw = raw.sort_index()
+    except Exception as e:  # noqa: BLE001
+        log.warning("Treasury daily files not read: %s", e)
+    try:
+        raw = _drop_bad_fx(raw, _ecb_fixes())
+    except Exception as e:  # noqa: BLE001
+        log.warning("ECB reference rates not read: %s", e)
     # Nothing dated after the session reported on. Yahoo hands back the next
     # UTC day's bar for currencies once it has opened, which dated USD/CHF and
     # the Fed's rate 1 December in the 30 November 2026 fact pack.
