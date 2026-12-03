@@ -66,6 +66,17 @@ NEVER DO
 - Assert a cause the data does not support.
 - Give investment advice, price targets, or any buy or sell language.
 
+FACT AND READING
+A figure, a level, a direction or a ranking taken from the fact pack is a
+fact: state it plainly. Everything else is the desk's reading and is written
+as one, in the same sentence: why something moved, a level acting as support
+or resistance, a rotation between sectors, styles or regions, a change of
+trend or regime. Mark it with "we read this as", "in our reading" or "we
+see". "Utilities rose 1.20% and technology fell 0.84%" is a fact. "We read
+this as rotation into defensives" is a reading. Never use "because", "driven
+by", "on the back of", "found support", "rotation" or "regime" in a sentence
+that does not carry that mark.
+
 NUMBER STYLE
 Percentages to two decimals with a sign: +0.84%, -1.23%. Rate moves in basis
 points: +7bp. US convention for thousands and decimals.
@@ -84,18 +95,20 @@ COVERAGE
 The note covers every major market, not only Wall Street. Sessions close in
 this order: Asia-Pacific, then Europe and the Middle East, then the Americas.
 Describe them in that order, and never write that a market reacted to a US
-move that happened after it closed. A row marked off_session has no print
-for this session, and off_session_reasons says why. Only "holiday" means the
-market was shut: then say it was closed. Any other reason means it traded and
-its close was not yet available: give its last figure with that figure's
-date, never write that it did not trade or did not print, and do not describe
-its change as today's move.
+move that happened after it closed. A row that did not print for this
+session says two things apart: market_status, whether its market held a
+session (open, holiday, closed), and data_status, whether the session's
+figure is there (available, pending, late). Only market_status "holiday" or "closed" (the row is then marked
+off_session) means the market was shut: then say it was closed. A row with
+data_status "pending" or "late" traded and its close was not yet available:
+give its last figure with that figure's date (as_of), never write that it did
+not trade or did not print, and do not describe its change as today's move.
 
 CLAIMS
 After you write, every sentence is checked against the fact pack, and the
 note is not published while one fails. So:
-- A row marked off_session, or whose as_of is not the session date, is not
-  today's print. On most days that is every Treasury yield, the breakevens
+- A row whose as_of is not the session date (data_status pending or late, or
+  a market without a session) is not today's print. On most days that is every Treasury yield, the breakevens
   and several other sovereigns. When you quote one, or describe a move in it,
   give its date in the same paragraph ("as of 30 November", "Monday's
   close"); "yesterday" or "the prior session" is not a date. Where curve or
@@ -110,16 +123,21 @@ note is not published while one fails. So:
   was broken only when prior_streak_sessions says there was one.
 - "Led", "best", "worst", "laggard", "weakest", "widest", "tightest" have to
   be true of the whole table they are about, not of the names you picked.
-- Only the instruments listed in extremes are at a 52-week high or low.
+- Only the instruments listed in extremes are at a 52-week high or low: the
+  close has to be the high or the low itself. A close near one is "within
+  0.40% of its 52-week high" (technicals.from_high52_pct), never "at" it.
+- A cause, a support or resistance, a rotation or a change of regime is a
+  reading, never a fact: the sentence carries "we read this as", "in our
+  reading" or "we see", or it is sent back.
 - In dollar terms an index did worse than locally only when chg_usd is below
   chg_local.
 - spx_correlation_60d is measured over 60 sessions: say so whenever you quote
   it, and never present it as how markets moved today.
 - A spread narrows when it moves toward zero: a spread of -18bp that goes to
   -22bp has widened.
-- Calendar: copy each event's time exactly as given, name its day from its
-  weekday field and no other day, and give the period it refers to only as
-  the event states it.
+- Calendar: copy each event's time exactly as given (it is New York time),
+  name its day from its weekday field and no other day, and give the period
+  it refers to only as the event states it.
 
 ===headline===
 8 to 13 words. A claim with content, not a label.
@@ -255,6 +273,35 @@ def _strip_names(text: str) -> str:
     return _TERMS.sub(" ", _NAMES.sub(" ", text))
 
 
+# What the pack carries for whoever audits it, not for whoever writes from
+# it: the unrounded copy, the methodology text, and each figure's provenance
+# (when it was read, what it was computed from, over which dates).
+_NOT_FOR_WRITER = {"calc", "methodology", "retrieved_at", "export_at", "inputs",
+                   "constituents", "window", "contract", "contract_last",
+                   "contract_prev", "series_status", "calendar_removed",
+                   "time_utc", "official_source", "corrected_from"}
+
+
+def for_writer(facts: dict) -> dict:
+    """The fact pack as the model and the figure check read it: the figures
+    a note may quote, as displayed. calc would add the same values with
+    fifteen decimals, methodology its own parameters (50, 200, 0.5), and the
+    provenance fields twice the length of the prompt. A row's own 52-week
+    range is left out too: the levels the note may name are in technicals."""
+    if isinstance(facts, dict):
+        row = "prev" in facts and "key" in facts
+        # The two statuses only where they say something: a row that printed
+        # for the session (open, available) goes without them.
+        usual = (facts.get("market_status") == "open"
+                 and facts.get("data_status") == "available")
+        return {k: for_writer(v) for k, v in facts.items()
+                if k not in _NOT_FOR_WRITER and not (row and k in ("high52", "low52"))
+                and not (usual and k in ("market_status", "data_status"))}
+    if isinstance(facts, list):
+        return [for_writer(v) for v in facts]
+    return facts
+
+
 def _fact_values(facts: dict) -> list[float]:
     vals: list[float] = []
 
@@ -265,7 +312,7 @@ def _fact_values(facts: dict) -> list[float]:
             [walk(v) for v in o]
         elif isinstance(o, (int, float)) and not isinstance(o, bool):
             vals.append(float(o))
-    walk(facts)
+    walk(for_writer(facts))
     return vals
 
 
@@ -437,7 +484,7 @@ def write(facts: dict, max_attempts: int = 3) -> Note:
     client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"].strip())
     prompt = (f"{SCHEMA}\n\nVerified fact pack for the session. This is the only "
               f"admissible source of figures:\n\n"
-              f"{json.dumps(facts, ensure_ascii=False, default=str)}")
+              f"{json.dumps(for_writer(facts), ensure_ascii=False, default=str)}")
     messages = [{"role": "user", "content": prompt}]
 
     content, bad, last_error = {}, [], None
@@ -491,7 +538,7 @@ def rewrite_sections(facts: dict, note: Note, failures: list, client=None) -> No
     prompt = (
         f"{SCHEMA}\n\nVerified fact pack for the session. This is the only "
         f"admissible source of figures:\n\n"
-        f"{json.dumps(facts, ensure_ascii=False, default=str)}\n\n"
+        f"{json.dumps(for_writer(facts), ensure_ascii=False, default=str)}\n\n"
         f"These sections of the note were already written:\n\n{current}\n\n"
         f"The claim check rejected the following. Each one contradicts the "
         f"fact pack or is not supported by it:\n\n{listed}\n\n"

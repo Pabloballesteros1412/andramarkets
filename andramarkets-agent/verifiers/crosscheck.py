@@ -12,9 +12,15 @@ Until 2 December 2026 the second source was Stooq's daily CSV. Stooq now
 answers with a browser check instead of the file, and the cross-check read
 nothing.
 
+Crude is also read a second time by the symbol of the delivery month the
+continuous series is quoted on (BZG27.NYM for BZ=F): the row carries it as
+contract, contract_last and contract_prev. A close more than 0.5% from that
+contract's, or a session change more than 0.5 points from it, holds the
+note; so does a crude row with no contract to compare with.
+
 And three checks that need no second source: WTI against Brent, the long
 Treasury ETFs against the 10-year yield, and each change against its own
-last and previous close.
+last and previous close (exactly, on the unrounded values under calc).
 
 On 1 December 2026 the pack held Brent at 92.00, down 3.83%, on a day it
 closed at 94.79, up 4.81%, with WTI up 4.77% in the same pack.
@@ -44,6 +50,10 @@ PROXY = {"spx": ("SPY", 0.75), "ndx": ("QQQ", 0.75), "dji": ("DIA", 0.75),
          "wti": ("USO", 5.0), "brent": ("BNO", 5.0), "gold": ("GLD", 3.0)}
 
 CRUDE_GAP = 3.0        # points between the WTI and Brent session changes
+# The continuous future against its reference contract: percent between the
+# two closes, and points between the two session changes.
+CONTRACT_KEYS = ("wti", "brent")
+CONTRACT_TOL = 0.5
 YIELD_MOVE, ETF_MOVE = 3.0, 0.25    # bp on the 10-year, % on TLT and IEF
 
 
@@ -115,9 +125,48 @@ def compare(facts: dict, second: dict[str, pd.Series]) -> tuple[list[Failure], d
     return out, detail
 
 
+def reference_contract(facts: dict) -> tuple[list[Failure], dict]:
+    """WTI and Brent against the delivery month they are quoted on."""
+    rows, calc, out, detail = rows_by_key(facts), facts.get("calc") or {}, [], {}
+    for key in CONTRACT_KEYS:
+        r = rows.get(key)
+        if r is None or r.get("chg") is None or row_date(r) != facts["date"]:
+            continue
+        exact = (calc.get(r["block"]) or {}).get(key) or r
+        where = f"{r['block']}[{key}]"
+        if not r.get("contract") or not exact.get("contract_prev"):
+            detail[key] = {"status": "suspect", "contract": None}
+            out.append(Failure(
+                CROSS_SOURCE, "reference_contract",
+                f"{r['name']}: the reference contract could not be read, so the "
+                f"close has nothing to be checked against.", section=where,
+                expected="the delivery month's own close", found="no contract",
+                series=key, severity="suspect"))
+            continue
+        last, c_last, c_prev = exact["last"], exact["contract_last"], exact["contract_prev"]
+        level = abs(last / c_last - 1) * 100
+        c_chg = (c_last / c_prev - 1) * 100
+        move = abs(exact["chg"] - c_chg)
+        bad = level > CONTRACT_TOL or move > CONTRACT_TOL
+        detail[key] = {"status": "suspect" if bad else "passed", "contract": r["contract"],
+                       "last": r["last"], "contract_last": round(c_last, 2),
+                       "level_gap_pct": round(level, 3), "chg": r["chg"],
+                       "contract_chg": round(c_chg, 2), "chg_gap_points": round(move, 3)}
+        if bad:
+            out.append(Failure(
+                CROSS_SOURCE, "reference_contract",
+                f"{r['name']} and its reference contract {r['contract']} are more "
+                f"than {CONTRACT_TOL}% apart.", section=where,
+                expected=f"{r['contract']}: {c_last:.2f}, change {c_chg:+.2f}%",
+                found=f"{r['last']}, change {r['chg']:+.2f}%",
+                series=key, severity="suspect"))
+    return out, detail
+
+
 # ------------------------------------------------- no second source needed
 def coherence(facts: dict) -> list[Failure]:
     rows, session, out = rows_by_key(facts), facts["date"], []
+    calc = facts.get("calc") or {}
     live = lambda k: (k in rows and rows[k].get("chg") is not None      # noqa: E731
                       and (row_date(rows[k]) or session) == session)
 
@@ -156,7 +205,14 @@ def coherence(facts: dict) -> list[Failure]:
         if None in (last, prev, chg) or last != last or prev != prev or not prev:
             continue
         ins = _META.get(key)
-        if ins is not None and ins.unit == "pct":
+        exact = (calc.get(r["block"]) or {}).get(key) or {}
+        if all(isinstance(exact.get(f), float) for f in ("last", "prev", "chg")):
+            # From the unrounded values: no margin for rounding.
+            last, prev, chg, tol = exact["last"], exact["prev"], exact["chg"], 1e-6
+            rate = ins is not None and ins.unit == "pct"
+            want = (last - prev) * 100 if rate else (last / prev - 1) * 100
+            unit = "bp" if rate else "%"
+        elif ins is not None and ins.unit == "pct":
             want, tol, unit = (last - prev) * 100, 1.1, "bp"   # yields to 2 decimals
         else:
             step = 10.0 ** -(4 if key in FOUR_DECIMALS else 2)
@@ -176,4 +232,9 @@ def verify(facts: dict, second: dict[str, pd.Series] | None) -> tuple[list[Failu
     """`second` is None when the second source was not asked for (demo and
     replay runs): only the coherence checks run."""
     failures, detail = (compare(facts, second) if second is not None else ([], {}))
+    if second is not None:
+        more, contracts = reference_contract(facts)
+        failures += more
+        for key, found in contracts.items():
+            detail.setdefault(key, {})["reference_contract"] = found
     return failures + coherence(facts), detail

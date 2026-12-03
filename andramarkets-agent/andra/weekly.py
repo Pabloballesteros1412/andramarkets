@@ -186,7 +186,8 @@ def broken_chains(pairs: list[tuple[Snapshot, Snapshot]]) -> dict[str, str]:
     for before, after in pairs:
         late = set(before.facts.get("series_not_yet_published", []))
         prev = {r["key"]: r for b in CLOSING_BLOCKS for r in before.facts.get(b, [])
-                if r["key"] not in late and not r.get("off_session")}
+                if r["key"] not in late and not r.get("off_session")
+                and r.get("data_status", "available") == "available"}
         for b in CLOSING_BLOCKS:
             for r in after.facts.get(b, []):
                 p = prev.get(r["key"])

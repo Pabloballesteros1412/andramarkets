@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .data import MarketFrame
+from .data import MATCH_TOL, ROLL_TOL, MarketFrame
 from .universe import BLOCKS, all_instruments, fx_only_keys
 
 # (key, field, sign). Sign is +1 when a rise means risk appetite.
@@ -24,7 +24,14 @@ LABELS = [(-2.0, "Sharp risk off"), (-1.0, "Risk off"), (-0.35, "Defensive"),
           (99.0, "Stretched risk on")]
 
 
-def risk_barometer(mf: MarketFrame) -> dict:
+def _rounder(exact: bool):
+    """round, or the value as computed when the unrounded pack is asked for
+    (fact_pack keeps it under "calc"; what is shown is rounded once, last)."""
+    return (lambda x, n=0: x) if exact else round
+
+
+def risk_barometer(mf: MarketFrame, exact: bool = False) -> dict:
+    rnd = _rounder(exact)
     pts, detail = [], []
     for key, field, sign in BAROMETER:
         v = mf.get(key, field)
@@ -36,9 +43,9 @@ def risk_barometer(mf: MarketFrame) -> dict:
             continue
         z = float(np.clip(sign * v / sd, -3, 3))
         pts.append(z)
-        detail.append({"component": key, "contribution": round(z, 2)})
+        detail.append({"component": key, "contribution": rnd(z, 2)})
     score = float(np.mean(pts)) if pts else 0.0
-    return {"score": round(score, 2),
+    return {"score": rnd(score, 2),
             "label": next(l for u, l in LABELS if score < u),
             "n": len(pts),
             "pos": round((score + 3) / 6 * 100, 1),
@@ -47,7 +54,8 @@ def risk_barometer(mf: MarketFrame) -> dict:
             "detail": sorted(detail, key=lambda d: d["contribution"])}
 
 
-def breadth(mf: MarketFrame, block: str = "watchlist") -> dict:
+def breadth(mf: MarketFrame, block: str = "watchlist", exact: bool = False) -> dict:
+    rnd = _rounder(exact)
     d = mf.block(block)
     if d.empty:
         return {"advancers": 0, "decliners": 0, "unchanged": 0,
@@ -56,8 +64,8 @@ def breadth(mf: MarketFrame, block: str = "watchlist") -> dict:
     dec = int((d["chg"] < -0.05).sum())
     return {"advancers": adv, "decliners": dec,
             "unchanged": int(len(d) - adv - dec),
-            "ratio": round(adv / dec, 2) if dec else None,
-            "dispersion": round(float(d["chg"].std()), 2)}
+            "ratio": rnd(adv / dec, 2) if dec else None,
+            "dispersion": rnd(float(d["chg"].std()), 2)}
 
 
 def _day(mf: MarketFrame, key: str) -> str | None:
@@ -65,11 +73,12 @@ def _day(mf: MarketFrame, key: str) -> str | None:
     return str(mf.snap.at[key, "date"]) if key in mf.snap.index else None
 
 
-def curve(mf: MarketFrame) -> dict:
+def curve(mf: MarketFrame, exact: bool = False) -> dict:
     """Levels and slopes as last printed. The session's shift, its move type
     and each slope's delta only when every tenor involved printed for the
     session reported on: FRED publishes after the close, and on 30 November
     and 1 December 2026 the previous day's changes went out as the day's."""
+    rnd = _rounder(exact)
     target = mf.asof.isoformat()
     lvl = lambda k: mf.get(k, "last")   # noqa: E731
     d1 = lambda k: mf.get(k, "chg")     # noqa: E731
@@ -81,22 +90,22 @@ def curve(mf: MarketFrame) -> dict:
         a, b = lvl(short), lvl(long)
         if a is not None and b is not None:
             both = live(short) and live(long)
-            out[name] = {"bp": round((b - a) * 100, 1),
-                         "delta": (round((d1(long) or 0) - (d1(short) or 0), 1)
+            out[name] = {"bp": rnd((b - a) * 100, 1),
+                         "delta": (rnd((d1(long) or 0) - (d1(short) or 0), 1)
                                    if both else None),
                          "as_of": min(_day(mf, short), _day(mf, long))}
             if _day(mf, short) != _day(mf, long):
                 out[name]["mixed_dates"] = True
     tenors = [k for k in ("ust2y", "ust5y", "ust10y", "ust30y") if lvl(k) is not None]
     out["level"] = {k: lvl(k) for k in tenors}
-    out["shift"] = {k: round(d1(k), 1) for k in tenors if d1(k) is not None and live(k)}
+    out["shift"] = {k: rnd(d1(k), 1) for k in tenors if d1(k) is not None and live(k)}
     days = {_day(mf, k) for k in tenors}
     if days:
         out["as_of"] = min(days)
         if len(days) > 1:
             out["mixed_dates"] = True
     if out["shift"] and len(out["shift"]) == len(tenors):
-        out["move_type"] = move_type(list(out["shift"].values()))
+        out["move_type"] = move_type([round(d1(k), 1) for k in tenors])
     return out
 
 
@@ -126,14 +135,21 @@ def movers(mf: MarketFrame, block: str = "watchlist", n: int = 5) -> dict:
             "laggards": d.tail(n)[cols].iloc[::-1].reset_index().to_dict("records")}
 
 
-def fresh_extremes(mf: MarketFrame, tol: float = 0.005) -> dict:
+def fresh_extremes(mf: MarketFrame) -> dict:
+    """The instruments whose close of the session is their 52-week high or
+    low: last == high52 or last == low52 on the unrounded closes, and only
+    for a print of the session reported on. Until 2 December 2026 a close
+    within 0.5% of the extreme was listed as being at it."""
+    target = mf.asof.isoformat()
     # The FX analysis's own pairs and policy rates are not part of the close
     # note's universe.
     s = mf.snap.drop(list(fx_only_keys()), errors="ignore")
     if s.empty:
-        return {"highs": [], "lows": []}
-    return {"highs": s[s["last"] >= s["high52"] * (1 - tol)]["name"].tolist()[:10],
-            "lows": s[s["last"] <= s["low52"] * (1 + tol)]["name"].tolist()[:10]}
+        return {"highs": [], "lows": [], "as_of": target}
+    s = s[s["date"] == target]
+    return {"highs": s[s["last"] == s["high52"]]["name"].tolist()[:10],
+            "lows": s[s["last"] == s["low52"]]["name"].tolist()[:10],
+            "as_of": target}
 
 
 def cross_correlation(mf: MarketFrame, keys: list[str], n: int = 60) -> pd.DataFrame:
@@ -161,15 +177,19 @@ REGIONS = [("Asia-Pacific", "apac"), ("Europe", "europe"),
            ("Canada and Latin America", "americas")]
 
 
-def _move(r) -> dict:
-    return {"name": r["name"], "chg": round(float(r["chg"]), 3)}
+def _move(r, rnd=round) -> dict:
+    return {"name": r["name"], "chg": rnd(float(r["chg"]), 3)}
 
 
-def global_equities(mf: MarketFrame) -> dict:
+def global_equities(mf: MarketFrame, exact: bool = False) -> dict:
     """Region by region: how many indices rose and fell, the average move,
     and the best and worst index. Only indices that printed for the session
     reported on count; the rest are listed as closed, which means a holiday
-    or a close not yet available (off_session_reasons says which)."""
+    or a close not yet available (off_session_reasons says which). The
+    average is the simple mean of the counted indices' session changes;
+    constituents lists every index of the region with the date of its print
+    and whether it was counted."""
+    rnd = _rounder(exact)
     target = mf.asof.isoformat()
     regions, every = [], []
     for label, block in REGIONS:
@@ -178,43 +198,61 @@ def global_equities(mf: MarketFrame) -> dict:
             continue
         live = d[d["date"] == target]
         closed = d[d["date"] != target]["name"].tolist()
-        row = {"region": label, "indices": int(len(live)), "closed": closed}
+        row = {"region": label, "indices": int(len(live)), "closed": closed,
+               "as_of": target if not live.empty else None,
+               "constituents": [{"key": k, "name": r["name"], "as_of": r["date"],
+                                 "counted": r["date"] == target}
+                                for k, r in d.iterrows()]}
         if not live.empty:
             row.update({
                 "advancers": int((live["chg"] > 0).sum()),
                 "decliners": int((live["chg"] < 0).sum()),
-                "average_chg": round(float(live["chg"].mean()), 3),
-                "best": _move(live.loc[live["chg"].idxmax()]),
-                "worst": _move(live.loc[live["chg"].idxmin()]),
+                "average_chg": rnd(float(live["chg"].mean()), 3),
+                "best": _move(live.loc[live["chg"].idxmax()], rnd),
+                "worst": _move(live.loc[live["chg"].idxmin()], rnd),
             })
             every += live.reset_index().to_dict("records")
         regions.append(row)
     out = {"regions": regions,
            "advancers": sum(1 for r in every if r["chg"] > 0),
-           "decliners": sum(1 for r in every if r["chg"] < 0)}
+           "decliners": sum(1 for r in every if r["chg"] < 0),
+           "as_of": target if every else None}
     if every:
-        out["best"] = _move(max(every, key=lambda r: r["chg"]))
-        out["worst"] = _move(min(every, key=lambda r: r["chg"]))
+        out["best"] = _move(max(every, key=lambda r: r["chg"]), rnd)
+        out["worst"] = _move(min(every, key=lambda r: r["chg"]), rnd)
     return out
 
 
-def spx_correlation(mf: MarketFrame, n: int = 60) -> dict:
+SPX_CORR_KEYS = ["sx5e", "stoxx600", "ftse", "nky", "hsi", "shcomp", "ibov", "tsx"]
+
+
+def spx_correlation(mf: MarketFrame, n: int = 60, exact: bool = False) -> dict:
     """Correlation of the S&P 500's daily returns with each region's
     benchmark over the trailing n sessions, same calendar day."""
-    keys = ["sx5e", "stoxx600", "ftse", "nky", "hsi", "shcomp", "ibov", "tsx"]
-    c = cross_correlation(mf, ["spx"] + keys, n)
+    keys = [k for k in ["spx"] + SPX_CORR_KEYS if k in mf.px.columns]
+    c = mf.px[keys].pct_change().tail(n).corr()
     if "spx" not in c.columns:
         return {}
-    return {str(mf.snap.at[k, "name"]): float(c.at["spx", k])
-            for k in keys if k in c.columns and k in mf.snap.index
+    return {str(mf.snap.at[k, "name"]): _rounder(exact)(float(c.at["spx", k]), 2)
+            for k in SPX_CORR_KEYS if k in c.columns and k in mf.snap.index
             and pd.notna(c.at["spx", k])}
 
 
-def sovereign_spreads(mf: MarketFrame) -> list[dict]:
+def spx_correlation_window(mf: MarketFrame, n: int = 60) -> dict:
+    """The sessions spx_correlation_60d is measured over."""
+    if "spx" not in mf.px.columns:
+        return {}
+    idx = mf.px[["spx"]].pct_change().tail(n).index
+    return {"start": idx[0].date().isoformat(), "end": idx[-1].date().isoformat(),
+            "sessions": int(len(idx)), "as_of": idx[-1].date().isoformat()}
+
+
+def sovereign_spreads(mf: MarketFrame, exact: bool = False) -> list[dict]:
     """The 10-year Treasury over each other 10-year sovereign, in basis
     points, and its change on the day. The change only when both yields
     printed for the session reported on; a spread across two dates is marked
     mixed_dates and carries no change."""
+    rnd = _rounder(exact)
     target = mf.asof.isoformat()
     ust, d_ust = mf.get("ust10y", "last"), mf.get("ust10y", "chg")
     out = []
@@ -226,8 +264,8 @@ def sovereign_spreads(mf: MarketFrame) -> list[dict]:
         days = (_day(mf, "ust10y"), _day(mf, i.key))
         both = days[0] == target == days[1]
         row = {"name": f"UST 10-year over {i.name}",
-               "bp": round((ust - lvl) * 100, 1),
-               "delta": (round(d_ust - d, 1)
+               "bp": rnd((ust - lvl) * 100, 1),
+               "delta": (rnd(d_ust - d, 1)
                          if both and d_ust is not None and d is not None else None),
                "as_of": min(days)}
         if days[0] != days[1]:
@@ -236,9 +274,10 @@ def sovereign_spreads(mf: MarketFrame) -> list[dict]:
     return out
 
 
-def central_banks(mf: MarketFrame) -> list[dict]:
+def central_banks(mf: MarketFrame, exact: bool = False) -> list[dict]:
     """Each policy rate, when it last moved and by how much (basis points),
     and its change over three months and the year to date."""
+    rnd = _rounder(exact)
     out = []
     for i in BLOCKS["policy"]:
         if i.key == "fedlower" or i.key not in mf.px.columns:
@@ -256,12 +295,12 @@ def central_banks(mf: MarketFrame) -> list[dict]:
         before = s[s.index < pd.Timestamp(last.year, 1, 1)]
         out.append({
             "name": "Fed funds target range, upper bound" if i.key == "fedupper" else i.name,
-            "rate": round(float(s.iloc[-1]), 3),
+            "rate": rnd(float(s.iloc[-1]), 3),
             "as_of": s.index[-1].date().isoformat(),
             "last_move_date": moves.index[-1].date().isoformat() if not moves.empty else None,
-            "last_move_bp": round(float(moves.iloc[-1]) * 100, 1) if not moves.empty else None,
-            "m3_bp": round((s.iloc[-1] - ago.iloc[-1]) * 100, 1) if not ago.empty else None,
-            "ytd_bp": round((s.iloc[-1] - before.iloc[-1]) * 100, 1) if not before.empty else None,
+            "last_move_bp": rnd(float(moves.iloc[-1]) * 100, 1) if not moves.empty else None,
+            "m3_bp": rnd(float(s.iloc[-1] - ago.iloc[-1]) * 100, 1) if not ago.empty else None,
+            "ytd_bp": rnd(float(s.iloc[-1] - before.iloc[-1]) * 100, 1) if not before.empty else None,
         })
     return out
 
@@ -292,32 +331,47 @@ def moving_averages(mf: MarketFrame, key: str) -> tuple[float | None, float | No
             float(s.tail(200).mean()) if len(s) >= 200 else None)
 
 
-def technicals(mf: MarketFrame) -> list[dict]:
+def _span(s: pd.Series, n: int) -> dict:
+    """First and last date, and number of sessions, of the last n closes."""
+    w = s.tail(n)
+    return {"start": w.index[0].date().isoformat(),
+            "end": w.index[-1].date().isoformat(), "sessions": int(len(w))}
+
+
+def technicals(mf: MarketFrame, exact: bool = False) -> list[dict]:
     """50- and 200-session moving averages, the 52-week range and the run of
-    up or down sessions, from each instrument's own closes."""
+    up or down sessions, from each instrument's own closes. The close, its
+    date and the 52-week range are those of the instrument's row in the main
+    sections (the snapshot), never a second reading; window gives the dates
+    each average and the range are measured over, the session's close
+    included."""
+    rnd = _rounder(exact)
     out = []
     for k in TECH_KEYS:
         s = mf.closes(k)
         if len(s) < 200 or k not in mf.snap.index:
             continue
-        dec = max(int(mf.snap.at[k, "dec"]), 2)
-        last = float(s.iloc[-1])
+        row = mf.snap.loc[k]
+        dec = max(int(row["dec"]), 2)
+        last, hi, lo = float(row["last"]), float(row["high52"]), float(row["low52"])
         ma50, ma200 = moving_averages(mf, k)
         run = _streak(s)
-        hi, lo = float(s.tail(252).max()), float(s.tail(252).min())
         out.append({
-            "key": k, "name": str(mf.snap.at[k, "name"]), "last": round(last, dec),
-            "ma50": round(ma50, dec), "ma200": round(ma200, dec),
-            "vs_ma50_pct": round(100 * (last / ma50 - 1), 2),
-            "vs_ma200_pct": round(100 * (last / ma200 - 1), 2),
+            "key": k, "name": str(row["name"]), "last": rnd(last, dec),
+            "as_of": str(row["date"]),
+            "ma50": rnd(ma50, dec), "ma200": rnd(ma200, dec),
+            "vs_ma50_pct": rnd(100 * (last / ma50 - 1), 2),
+            "vs_ma200_pct": rnd(100 * (last / ma200 - 1), 2),
             "ma50_above_ma200": ma50 > ma200,
-            "high52": round(hi, dec), "low52": round(lo, dec),
-            "from_high52_pct": round(100 * (last / hi - 1), 2),
-            "from_low52_pct": round(100 * (last / lo - 1), 2),
+            "high52": rnd(hi, dec), "low52": rnd(lo, dec),
+            "from_high52_pct": rnd(100 * (last / hi - 1), 2),
+            "from_low52_pct": rnd(100 * (last / lo - 1), 2),
             "streak_sessions": run,
             # The run that ended when this one began, so "snapped a streak"
             # can be checked.
             "prior_streak_sessions": _streak(s.iloc[:len(s) - abs(run)]) if run else 0,
+            "window": {"ma50": _span(s, 50), "ma200": _span(s, 200),
+                       "range_52w": _span(s, 252)},
         })
     return out
 
@@ -337,10 +391,11 @@ INDEX_FX = {
 }
 
 
-def usd_returns(mf: MarketFrame) -> list[dict]:
+def usd_returns(mf: MarketFrame, exact: bool = False) -> list[dict]:
     """Each index's session move in dollars: the local move compounded with
     the currency's own move against the dollar that day. Only when both the
     index and its currency printed for the session reported on."""
+    rnd = _rounder(exact)
     target = mf.asof.isoformat()
     out = []
     for k, (fx, inverted) in INDEX_FX.items():
@@ -351,23 +406,28 @@ def usd_returns(mf: MarketFrame) -> list[dict]:
         # A rise in USD/xxx is a fall in xxx: 1 / (1 + f) - 1.
         ccy = (100 / (1 + f / 100) - 100) if inverted else f
         out.append({"key": k, "name": str(mf.snap.at[k, "name"]),
-                    "chg_local": round(c, 3), "ccy_chg": round(ccy, 3),
-                    "chg_usd": round(((1 + c / 100) * (1 + ccy / 100) - 1) * 100, 3)})
+                    "chg_local": rnd(c, 3), "ccy_chg": rnd(ccy, 3),
+                    "chg_usd": rnd(((1 + c / 100) * (1 + ccy / 100) - 1) * 100, 3),
+                    "as_of": target,
+                    "inputs": [{"key": k, "as_of": target}, {"key": fx, "as_of": target}]})
     return out
 
 
-def factor_spreads(mf: MarketFrame) -> list[dict]:
+def factor_spreads(mf: MarketFrame, exact: bool = False) -> list[dict]:
     """Equal weight against cap weight, value against growth: the difference
     in their returns, in percentage points, over the session, one month and
     the year to date."""
+    rnd = _rounder(exact)
     out = []
     for name, a, b in (("S&P 500 equal weight minus S&P 500", "rsp", "spx"),
                        ("Russell 1000 Value minus Growth", "iwd", "iwf")):
         row = {"name": name}
         for f in ("chg", "m1", "ytd"):
             x, y = mf.get(a, f), mf.get(b, f)
-            row[f] = round(x - y, 3) if x is not None and y is not None else None
+            row[f] = rnd(x - y, 3) if x is not None and y is not None else None
         if any(row[f] is not None for f in ("chg", "m1", "ytd")):
+            row["inputs"] = [{"key": k, "as_of": _day(mf, k)} for k in (a, b)]
+            row["as_of"] = min(i["as_of"] for i in row["inputs"])
             out.append(row)
     return out
 
@@ -406,8 +466,8 @@ def round_facts(o, unit: str = "px", fx: bool = False, field: str = "", parent: 
         ins = _META.get(o.get("key")) if isinstance(o.get("key"), str) else None
         if ins:
             unit, fx = ins.unit, ins.key in FOUR_DECIMALS
-        return {k: v if k == "calendar" else round_facts(v, unit, fx, k, field)
-                for k, v in o.items()}
+        return {k: v if k in ("calendar", "calc", "methodology")
+                else round_facts(v, unit, fx, k, field) for k, v in o.items()}
     if isinstance(o, list):
         return [round_facts(v, unit, fx, field, parent) for v in o]
     if isinstance(o, float):
@@ -415,23 +475,154 @@ def round_facts(o, unit: str = "px", fx: bool = False, field: str = "", parent: 
     return o
 
 
+# Figures that place a mark on a chart, not market values.
+_NOT_CALC = {"calendar", "ticks", "pos", "calc", "methodology"}
+
+
+def calc_of(o):
+    """The figures of an unrounded pack, by the same path as the pack: a list
+    of rows becomes a dict by key (or name, or region). Only computed values
+    (floats); dates, names, counts and flags stay in the pack itself."""
+    if isinstance(o, dict):
+        out = {k: calc_of(v) for k, v in o.items() if k not in _NOT_CALC}
+        return {k: v for k, v in out.items() if v not in (None, {})}
+    if isinstance(o, list):
+        out = {}
+        for i, v in enumerate(o):
+            got = calc_of(v) if isinstance(v, dict) else None
+            if got:
+                out[str(v.get("key") or v.get("name") or v.get("region") or i)] = got
+        return out
+    if isinstance(o, float) and o == o:
+        return o
+    return None
+
+
+def methodology(mf: MarketFrame | None = None) -> dict:
+    """How the figures of the pack are computed, in the pack itself. The
+    parameters are read from the code's own constants."""
+    out = {
+        "rounding": {
+            "rule": "Every figure is computed from unrounded values and rounded "
+                    "once, for display. The unrounded value of each computed "
+                    "figure is under calc, at the same path (rows by key or name).",
+            "prices_decimals": 2, "fx_decimals": 4, "percent_decimals": 2,
+            "basis_points_decimals": 1,
+            "four_decimal_series": sorted(FOUR_DECIMALS),
+            "note": "Yields are levels in percent, to 2 decimals as their "
+                    "sources publish them; their changes are in basis points.",
+        },
+        "moving_averages": {
+            "type": "simple arithmetic mean", "windows_sessions": [50, 200],
+            "close_used": "the instrument's own daily closes (settlement for "
+                          "futures), on its own sessions only: no value is "
+                          "carried across another market's holiday",
+            "includes_session_close": True,
+            "dates": "technicals[].window gives the first and last date of each window",
+        },
+        "range_52w": {"window_sessions": 252, "includes_session_close": True,
+                      "close_used": "daily closes, not intraday highs or lows"},
+        "futures": {
+            "series": "front-month continuous contract (CL=F for WTI, BZ=F for Brent)",
+            "reference_contract": "the delivery month whose own close is nearest to "
+                                  "the continuous close; each row carries it as "
+                                  "contract, with contract_last and contract_prev",
+            "roll": "when the continuous series has moved to a new delivery month, "
+                    "the session change is measured on that contract's own prior "
+                    f"close (prior closes more than {ROLL_TOL:.1%} apart are two "
+                    f"contracts; a contract matches within {MATCH_TOL:.1%})",
+            "settlement": "a read after the 18:00 New York reopen takes the "
+                          "session's settlement, not the next trade date's price",
+            "cross_check": "the continuous close and session change against the "
+                           "reference contract read by its own symbol: more than "
+                           "0.5% (level) or 0.5 points (change) apart holds the "
+                           "note. Both readings come from Yahoo Finance; the fund "
+                           "that tracks each (USO, BNO) is a third control.",
+        },
+        "regional_averages": {
+            "formula": "simple unweighted mean of the session change (%) of the "
+                       "region's indices that printed for the session",
+            "constituents": {label: [i.name for i in BLOCKS[block]]
+                             for label, block in REGIONS},
+            "counted": "global_equities.regions[].constituents says which were counted",
+        },
+        "sovereign_spreads": {"formula": "100 x (UST 10-year yield - local 10-year yield)",
+                              "unit": "basis points",
+                              "delta": "change in the spread on the session, only "
+                                       "when both yields printed for it"},
+        "curve_slopes": {"formula": "100 x (long yield - short yield)",
+                         "unit": "basis points"},
+        "extremes": "an instrument is listed only when its close of the session "
+                    "equals its 52-week high or low (last == high52 or last == "
+                    "low52, unrounded, same closes as its row)",
+        "streaks": "sessions in a row the close rose (+) or fell (-), on the "
+                   "instrument's own sessions",
+        "usd_returns": "(1 + local change) x (1 + currency change against the "
+                       "dollar) - 1, both of the session reported on",
+        "factor_spreads": "difference of the two returns, in percentage points",
+        "spx_correlation_60d": "Pearson correlation of daily percentage changes "
+                               "over the sessions in spx_correlation_window",
+        "status": {
+            "market_status": {"open": "the market held a session on the date reported on",
+                              "holiday": "a weekday on which the market held no session",
+                              "closed": "a day the market does not trade (its weekend)"},
+            "data_status": {"available": "the row is the market's latest close: of "
+                                         "the session, or of its last session "
+                                         "before a holiday (as_of says which)",
+                            "pending": "the market traded and its source publishes "
+                                       "the figure later; the row is the prior print",
+                            "late": "the market traded and the print should be "
+                                    "there; the row is the prior print",
+                            "missing": "no print at all (series_without_print)"},
+            "off_session": "true only when the market held no session on the date "
+                           "reported on; never used for pending or late data",
+        },
+        "timestamps": {"retrieved_at": "UTC time the source's response was received, per series",
+                       "export_at": "UTC time this file was written",
+                       "time": "the exchange's own timestamp of the print, where given"},
+        "calendar": {"timezone": "event times are New York time (America/New_York); "
+                                 "time_utc is the same instant in UTC",
+                     "verified": "true when the date and time match the releasing "
+                                 "body's own schedule (official_source), unchecked "
+                                 "when that schedule could not be read or the body "
+                                 "is not covered"},
+    }
+    if mf is not None and "contract" in mf.snap.columns:
+        used = mf.snap["contract"].dropna()
+        out["futures"]["contracts_used"] = {k: str(v) for k, v in used.items()}
+    return out
+
+
+# Per row: fields added when the snapshot has them (a futures contract).
+_ROW_OPTIONAL = ("contract", "contract_last", "contract_prev")
+
+
 def fact_pack(mf: MarketFrame) -> dict:
     """The verified facts handed to the writer. Nothing else is admissible.
 
     Any figure that appears in the note must exist in this structure. That is
     the contract that makes the prose auditable.
+
+    Built unrounded and rounded once, last (round_facts). The unrounded value
+    of every computed figure is kept under "calc", by the same path.
     """
     target = mf.asof.isoformat()
 
-    def blk(name, cols=("name", "last", "prev", "chg", "ytd", "date", "time")):
+    def blk(name, cols=("name", "last", "prev", "chg", "ytd", "high52", "low52",
+                        "date", "time", "retrieved_at")):
         d = mf.block(name)
         if d.empty:
             return []
-        rows = d[list(cols)].round(4).reset_index().to_dict("records")
+        rows = d[[c for c in cols + _ROW_OPTIONAL if c in d.columns]
+                 ].reset_index().to_dict("records")
         for r in rows:
-            # A row whose print is not from the session reported on (a market
-            # closed that day, a late or missing print) is flagged, so the
-            # reader of the facts can hold a note that mixes dates.
+            for c in _ROW_OPTIONAL:
+                if c in r and pd.isna(r[c]):
+                    del r[c]
+            # True when the print is not from the session reported on. The
+            # verifiers then narrow it to "the market held no session" and
+            # give the row its market_status and data_status
+            # (verifiers.freshness.stamp_status).
             r["off_session"] = r["date"] != target
             # The date of the observation itself, under the name every
             # dated figure in the pack uses.
@@ -444,25 +635,26 @@ def fact_pack(mf: MarketFrame) -> dict:
         "digital")}
     off = sorted(r["key"] for rows in blocks.values() for r in rows if r["off_session"])
 
-    return round_facts({
+    exact = {
         "date": target,
-        "risk_barometer": risk_barometer(mf),
-        "breadth": breadth(mf),
-        "curve": curve(mf),
+        "risk_barometer": risk_barometer(mf, exact=True),
+        "breadth": breadth(mf, exact=True),
+        "curve": curve(mf, exact=True),
         "movers": movers(mf),
         "extremes": fresh_extremes(mf),
         "us_equity": blocks["us_equity"], "sectors": blocks["sectors"],
-        "factors": blocks["factors"], "factor_spreads": factor_spreads(mf),
-        "technicals": technicals(mf),
+        "factors": blocks["factors"], "factor_spreads": factor_spreads(mf, exact=True),
+        "technicals": technicals(mf, exact=True),
         "europe": blocks["europe"], "apac": blocks["apac"],
         "americas": blocks["americas"], "emea": blocks["emea"],
-        "global_equities": global_equities(mf),
-        "usd_returns": usd_returns(mf),
-        "spx_correlation_60d": spx_correlation(mf),
+        "global_equities": global_equities(mf, exact=True),
+        "usd_returns": usd_returns(mf, exact=True),
+        "spx_correlation_60d": spx_correlation(mf, exact=True),
+        "spx_correlation_window": spx_correlation_window(mf),
         "treasury_curve": blocks["curve"], "breakevens": blocks["breakevens"],
         "global_sovereigns": blocks["sovereigns"],
-        "sovereign_spreads": sovereign_spreads(mf),
-        "central_banks": central_banks(mf),
+        "sovereign_spreads": sovereign_spreads(mf, exact=True),
+        "central_banks": central_banks(mf, exact=True),
         "credit": blocks["credit"], "fx": blocks["fx"],
         "commodities": blocks["commodities"], "volatility": blocks["volatility"],
         "digital": blocks["digital"],
@@ -470,4 +662,8 @@ def fact_pack(mf: MarketFrame) -> dict:
         "series_not_yet_published": getattr(mf, "stale", []),
         # Every row above whose own print date is not `date`.
         "series_off_session": off,
-    })
+    }
+    pack = round_facts(exact)
+    pack["calc"] = calc_of(exact)
+    pack["methodology"] = methodology(mf)
+    return pack

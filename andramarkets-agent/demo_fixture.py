@@ -139,8 +139,8 @@ def demo_note() -> Note:
         "headline": "Long end sets the pace and equities give ground in an orderly session",
         "standfirst": ("US equities closed lower with the damage concentrated in "
                        "the longest-duration corners of the market, while the "
-                       "10-year Treasury set the tempo. Defensive rotation was the "
-                       "session's defining feature, with no strain visible in "
+                       "10-year Treasury set the tempo. We read the session as "
+                       "defensive rotation, with no strain visible in "
                        "funding markets or credit spreads."),
         "takeaways": [
             "Equities fell with wide sector dispersion, which reads as rotation "
@@ -155,7 +155,7 @@ def demo_note() -> Note:
             "hand tomorrow's open an adjustment still to make.",
         ],
         "equities": "The decline was broad but far from uniform. The gap between "
-        "the leading and lagging sector stayed inside the range typical of a "
+        "the leading and lagging sector stayed inside the range we read as a "
         "rotation day, with rate-sensitive names giving ground and defensive flows "
         "absorbing part of the move.\n\n"
         "Breadth across the watchlist finished on the sell side, though "
@@ -182,8 +182,8 @@ def demo_note() -> Note:
         "the global manufacturing cycle.",
         "volatility": "Implied volatility rose from a low base without inverting "
         "the term structure. Protection is still cheap by historical standards, "
-        "which suggests the market is treating this as a rotation day rather than "
-        "the start of a different regime.",
+        "which we read as a rotation day rather than the start of a different "
+        "regime.",
         "digital": "Digital assets tracked equity risk appetite with their usual "
         "beta to the tech complex. The correlation with long-duration exposure "
         "remains the structural feature of the asset class.",
@@ -212,8 +212,8 @@ def demo_note() -> Note:
         "correlation": "The matrix is the check on the narrative read of the "
         "session. A stable correlation between equities and the Treasury long end "
         "says the market is still pricing a common discount-rate factor. When "
-        "that link breaks, the regime usually changes before the indices show "
-        "it.\n\n"
+        "that link breaks, in our reading the regime changes before the indices "
+        "show it.\n\n"
         "Commodities and the dollar give the complementary read. When both move "
         "the same way against risk assets, the impulse is coming from the real "
         "economy rather than from monetary policy.",
@@ -242,7 +242,7 @@ def demo_note() -> Note:
         "Three things kept the move contained.\n\n"
         "Credit did not follow. Investment grade and high yield spreads held, "
         "and the primary market stayed open.\n\n"
-        "Sector dispersion was wide. A market that discriminates is rotating. A "
+        "Sector dispersion was wide. We read a market that discriminates as rotating. A "
         "market that is cutting risk sells everything at once.\n\n"
         "The volatility term structure stayed upward sloping. Protection is "
         "still cheap by historical standards.\n\n"
@@ -252,7 +252,7 @@ def demo_note() -> Note:
         "not the stock market. Long-dated Treasury yields rose while short yields "
         "sat still. Inflation expectations barely moved, so this was about term "
         "premium. Credit spreads held. Sector dispersion stayed wide. Both of "
-        "those say rotation, not panic. The 10-year is the level that decides "
+        "those we read as rotation, not panic. The 10-year is the level that decides "
         "what happens next.",
     }, audit_ok=True)
 

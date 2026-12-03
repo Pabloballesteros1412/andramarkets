@@ -22,6 +22,7 @@ few days), and its last decision is read from the series itself.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import os
@@ -29,9 +30,9 @@ import re
 
 import pandas as pd
 
-from .analytics import moving_averages, round_facts
+from .analytics import calc_of, moving_averages, round_facts
 from .narrative import (MAX_TOKENS, MODEL, SYSTEM, THINKING, Note, _metered,
-                        audit, parse_reply)
+                        audit, for_writer, parse_reply)
 from .universe import BLOCKS
 
 log = logging.getLogger("andra.fx")
@@ -130,8 +131,10 @@ def policy_rates(mf) -> tuple[dict, list]:
 
 
 # ---------------------------------------------------------------- the facts
-def _r(v, n=3):
-    return None if v is None or pd.isna(v) else round(float(v), n)
+def _r(v, n=None):
+    """The value as computed (None for no value). Nothing is rounded here:
+    fx_facts rounds once, last, and keeps the unrounded figures under calc."""
+    return None if v is None or pd.isna(v) else float(v)
 
 
 def _vs_usd(chg: float | None, usd_base: bool) -> float | None:
@@ -151,12 +154,15 @@ def _levels(s: pd.Series, snap_row, ma50: float | None, ma200: float | None) -> 
 
 def _nearest(last: float, levels: dict, dec: int) -> dict:
     """The closest level either side of the close, compared at the pair's
-    quoted decimals; levels the close sits on are listed under "at"."""
+    quoted decimals; levels the close sits on are listed under "at". The
+    52-week high and low are listed there only when the close is that close
+    itself (last == high_52w, unrounded), never when it merely rounds to it."""
     q = round(last, dec)
     got = [(v, k) for k, v in levels.items() if v is not None]
     above = sorted((v, k) for v, k in got if round(v, dec) > q)
     below = sorted(((v, k) for v, k in got if round(v, dec) < q), reverse=True)
-    out = {"at": [k for v, k in got if round(v, dec) == q]}
+    out = {"at": [k for v, k in got if round(v, dec) == q
+                  and (v == last or k not in ("high_52w", "low_52w"))]}
     for side, near in (("above", above), ("below", below)):
         if near:
             v, k = near[0]
@@ -171,6 +177,7 @@ def fx_facts(mf) -> dict:
     policy, banks_missing = policy_rates(mf)
     fed = policy.get("USD")
     ust2y = mf.px["ust2y"].diff() if "ust2y" in mf.px.columns else None
+    day = lambda k: str(mf.snap.at[k, "date"]) if k in mf.snap.index else None  # noqa: E731
 
     pairs, missing = [], []
     for key, ccy, group in PAIRS:
@@ -184,10 +191,13 @@ def fx_facts(mf) -> dict:
         last = float(r["last"])
         levels = _levels(s, r, *moving_averages(mf, key))
         corr = None
+        # What the row is computed from, each with the date of its print.
+        inputs = [{"key": key, "as_of": str(r["date"])}]
         if ust2y is not None:
             joined = pd.concat([s.pct_change(), ust2y], axis=1).dropna().tail(60)
             if len(joined) > 20:
                 corr = _r(joined.iloc[:, 0].corr(joined.iloc[:, 1]), 2)
+                inputs.append({"key": "ust2y", "as_of": day("ust2y")})
         row = {
             "key": key, "name": name, "currency": ccy, "group": group,
             "quote": ("index" if group == "dollar" else
@@ -202,13 +212,20 @@ def fx_facts(mf) -> dict:
             "levels": levels, "nearest": _nearest(last, levels, int(r["dec"])),
             "corr_ust2y_60d": corr,
             "date": str(r["date"]), "off_session": str(r["date"]) != target,
+            # The pair's own print: every level and move of the row is
+            # measured up to this close.
+            "as_of": str(r["date"]),
         }
         p = policy.get(ccy) if group != "dollar" else None
         if p:
             row["policy"] = {**p, "vs_fed_bp": (round((p["rate"] - fed["rate"]) * 100)
                                                 if fed else None)}
+            inputs.append({"key": BANKS[ccy][0], "as_of": p["as_of"]})
+            if fed:
+                inputs.append({"key": BANKS["USD"][0], "as_of": fed["as_of"]})
         else:
             row["policy"] = None
+        row["inputs"] = inputs
         pairs.append(row)
 
     def us(key):
@@ -227,8 +244,9 @@ def fx_facts(mf) -> dict:
                      key=lambda p: p["ccy_vs_usd"][h], reverse=True)
         ranked[h] = [{"currency": p["currency"], "vs_usd": p["ccy_vs_usd"][h]} for p in got]
     main = sorted((p for p in pairs if p["z"] is not None), key=lambda p: -abs(p["z"]))[:4]
-    return round_facts({
+    exact = {
         "date": target,
+        "as_of": target,
         "pairs": pairs,
         "us_rates": {"fed": fed, "ust2y": us("ust2y"), "ust10y": us("ust10y")},
         "strength_vs_usd": ranked,
@@ -236,7 +254,10 @@ def fx_facts(mf) -> dict:
         "banks_without_rate": banks_missing,
         "pairs_without_print": missing,
         "pairs_off_session": [p["key"] for p in pairs if p["off_session"]],
-    })
+    }
+    pack = round_facts(exact)
+    pack["calc"] = calc_of(exact)
+    return pack
 
 
 # ------------------------------------------------------------------ checks
@@ -370,7 +391,7 @@ def write(facts: dict, max_attempts: int = 3) -> Note:
     messages = [{"role": "user", "content":
                  f"{FX_SCHEMA}\n\nVerified FX fact pack for the session. This is "
                  f"the only admissible source of figures:\n\n"
-                 f"{json.dumps(facts, ensure_ascii=False, default=str)}"}]
+                 f"{json.dumps(for_writer(facts), ensure_ascii=False, default=str)}"}]
     content, bad, last_error = {}, [], None
     usage = Note({}).usage
     for attempt in range(1, max_attempts + 1):
@@ -498,5 +519,7 @@ def to_site(facts: dict, note: Note, mode: str, edition, pdf_name: str) -> dict:
                   "attempts": note.attempts},
         "trade_language_flags": advice_flags(c),
         "pdf": pdf_name,
+        # UTC time this file was built.
+        "export_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "facts": facts,
     }

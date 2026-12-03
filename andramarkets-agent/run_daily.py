@@ -88,6 +88,12 @@ def _mark_published(date: dt.date) -> None:
     _marker().write_text(date.isoformat())
 
 
+def _stamp_export(facts: dict) -> dict:
+    """export_at: the UTC time the fact pack is written to disk."""
+    facts["export_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return facts
+
+
 def _hold(out_dir: Path, date: dt.date, facts: dict, content: dict | None,
           report: dict, mail: bool) -> int:
     """The verifiers stopped the note: nothing is composed, sent or published.
@@ -98,7 +104,8 @@ def _hold(out_dir: Path, date: dt.date, facts: dict, content: dict | None,
     held = out_dir / "held"
     held.mkdir(parents=True, exist_ok=True)
     (held / f"facts_{stamp}.json").write_text(
-        json.dumps(facts, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        json.dumps(_stamp_export(facts), ensure_ascii=False, indent=2, default=str),
+        encoding="utf-8")
     if content is not None:
         (held / f"note_{stamp}.json").write_text(
             json.dumps(content, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
@@ -207,10 +214,25 @@ def main(argv: list[str] | None = None) -> int:
     # The next session's calendar goes into the facts before the writer sees
     # them, so its catalysts can cite a prior figure. A replay keeps the
     # archived one, and only a live run reads the site.
+    cal_counts = None
     if replay:
         calendar = replay["facts"].get("calendar", [])
     else:
         calendar = _calendar(date, live=not args.demo)
+    # Each event against the releasing body's own schedule (live runs), and
+    # its time zone and UTC time on every run.
+    from andra import official_calendar
+    if not (args.demo or replay) and calendar:
+        try:
+            calendar, dropped, cal_counts = official_calendar.validate(
+                calendar, date, _next_session(date))
+            if dropped:
+                facts["calendar_removed"] = dropped
+            log.info("Calendar check: %s", cal_counts)
+        except Exception:  # noqa: BLE001
+            log.exception("Calendar check failed. Events go out unchecked.")
+    calendar = [official_calendar.annotate(e) if isinstance(e, dict) else e
+                for e in calendar]
     # Each event's weekday, worked out from its date, so the writer never
     # has to recall one.
     for e in calendar:
@@ -275,11 +297,15 @@ def main(argv: list[str] | None = None) -> int:
 
     # 2a. Verification of the note's claims. Up to two rewrites of the
     # sections that failed, each with the exact list of what was wrong.
+    # A warning (a cause or a regime stated as fact) is rewritten like any
+    # other finding; if one is still there after the two rewrites the note
+    # goes out and the manifest and the email list it.
     v0 = time.monotonic()
-    claim_failures = verifiers.verify_note(note.content, facts)
+    found = verifiers.verify_note(note.content, facts)
     retries = 0
-    rounds = [[f.as_dict() for f in claim_failures]]     # what each pass found
-    while claim_failures and retries < 2 and live and mode == "model":
+    rounds = [[f.as_dict() for f in found]]     # what each pass found
+    while found and retries < 2 and live and mode == "model":
+        claim_failures = found
         retries += 1
         log.warning("Claim check: %d failure(s), rewrite %d of 2: %s", len(claim_failures),
                     retries, "; ".join(f"[{f.section}] {f.message}" for f in claim_failures[:12]))
@@ -288,9 +314,14 @@ def main(argv: list[str] | None = None) -> int:
             note = rewrite_sections(facts, note, claim_failures)
         except Exception:  # noqa: BLE001
             log.exception("Rewrite %d failed.", retries)
-        claim_failures = verifiers.verify_note(note.content, facts)
-        rounds.append([f.as_dict() for f in claim_failures])
+        found = verifiers.verify_note(note.content, facts)
+        rounds.append([f.as_dict() for f in found])
+    claim_failures = [f for f in found if f.severity != "warn"]
+    warnings = [f for f in found if f.severity == "warn"]
     v_seconds += time.monotonic() - v0
+    if warnings:
+        log.warning("Claim check: %d sentence(s) state a reading as fact: %s", len(warnings),
+                    "; ".join(f"[{f.section}] {f.sentence}" for f in warnings[:12]))
     log.info("Claim check: %s (%d rewrite(s)).",
              "passed" if not claim_failures else f"FAILED, {len(claim_failures)} left", retries)
 
@@ -346,8 +377,8 @@ def main(argv: list[str] | None = None) -> int:
         + ", ".join(sorted({f.series for f in stop})) if stop else "",
         f"{len(claim_failures)} claim(s) in the note still contradict the fact pack "
         f"after {retries} rewrite(s)" if claim_failures else "") if x)
-    v_report = verifiers.build_report(date.isoformat(), checked, claim_failures, retries,
-                                      held and live, reason, v_seconds)
+    v_report = verifiers.build_report(date.isoformat(), checked, claim_failures + warnings,
+                                      retries, held and live, reason, v_seconds)
     v_report["claim_rounds"] = rounds
     if held and live:
         return _hold(out_dir, date, facts, note.content, v_report, mail=not args.no_mail)
@@ -395,7 +426,8 @@ def main(argv: list[str] | None = None) -> int:
     (out_dir / f"linkedin_caption_{stamp}.txt").write_text(li, encoding="utf-8")
     (out_dir / f"tiktok_caption_{stamp}.txt").write_text(f"{tt}\n\n---\n{script}", encoding="utf-8")
     (out_dir / f"facts_{stamp}.json").write_text(
-        json.dumps(facts, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        json.dumps(_stamp_export(facts), ensure_ascii=False, indent=2, default=str),
+        encoding="utf-8")
     (out_dir / f"note_{stamp}.json").write_text(
         json.dumps(note.content, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     fx_check = None
@@ -433,8 +465,11 @@ def main(argv: list[str] | None = None) -> int:
         "run_seconds": round(time.monotonic() - started, 1),
         # What each verifier found, how many rewrites the claim check asked
         # for, and the time all of it added.
-        "verification": verifiers.summary(checked, claim_failures, retries, False,
-                                          v_seconds),
+        "verification": verifiers.summary(checked, claim_failures + warnings, retries,
+                                          False, v_seconds),
+        # Events checked against the releasing body's schedule. None when
+        # the run did not check (demo, replay, no events).
+        "calendar": cal_counts,
         # The FX analysis, kept apart from the close note's own tokens so the
         # monitor's cost comparison stays like for like. None if it failed.
         "fx": fx_check,
@@ -487,7 +522,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from andra.mailer import send
     send(li, tt, script, checks, [carousel, report, *stills, *([fx_pdf] if fx_pdf else [])],
-         ctx, note.audit_ok, len(mf.missing), len(stills), fx=fx_check)
+         ctx, note.audit_ok, len(mf.missing), len(stills), fx=fx_check,
+         warnings=manifest["verification"]["warnings"])
     log.info("Delivered to %s", os.environ["MAIL_TO"])
     manifest["run_seconds"] = round(time.monotonic() - started, 1)
     manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
@@ -496,6 +532,11 @@ def main(argv: list[str] | None = None) -> int:
     if not args.force:
         _mark_published(date)
     return 0
+
+
+def _next_session(date: dt.date) -> dt.date:
+    from andra.session import _schedule
+    return _schedule(date + dt.timedelta(days=1), date + dt.timedelta(days=10)).index[0].date()
 
 
 def _calendar(date: dt.date, live: bool = True) -> list[dict]:
@@ -512,9 +553,8 @@ def _calendar(date: dt.date, live: bool = True) -> list[dict]:
     if not live:
         return []
     try:
-        from andra.session import _schedule
         from andra.weekly import daily_calendar
-        nxt = _schedule(date + dt.timedelta(days=1), date + dt.timedelta(days=10)).index[0].date()
+        nxt = _next_session(date)
         rows = daily_calendar(date, nxt)
         log.info("Calendar: %d events up to the %s session.", len(rows), nxt)
         return rows

@@ -471,7 +471,17 @@ def _live_run(monkeypatch, tmp_path, frame, write):
     """run_daily as a live run, with the data, the second source, the
     calendar and the writer replaced. No network, no model, no email."""
     from andra import data
-    monkeypatch.setattr(data, "load", lambda date: frame(date))
+
+    def load(date):
+        # As data.load leaves it: each crude future with the delivery month
+        # it is quoted on, read by its own symbol.
+        mf = frame(date)
+        for key, symbol in (("wti", "CLF27.NYM"), ("brent", "BZG27.NYM")):
+            mf.snap.loc[key, ["contract", "contract_last", "contract_prev"]] = [
+                symbol, mf.snap.at[key, "last"], mf.snap.at[key, "prev"]]
+        return mf
+
+    monkeypatch.setattr(data, "load", load)
     monkeypatch.setattr(crosscheck, "fetch_second_source", lambda date: {})
     monkeypatch.setattr(run_daily, "_calendar", lambda date, live=True: [])
     monkeypatch.setattr(narrative, "write", write)

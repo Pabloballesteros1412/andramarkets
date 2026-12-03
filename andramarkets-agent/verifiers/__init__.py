@@ -36,13 +36,15 @@ def accepted_series() -> set[str]:
 
 def verify_facts(facts: dict, second: dict | None = None,
                  now: dt.datetime | None = None) -> dict:
-    """A, B and C on the fact pack. Adds to the pack: off_session_reasons, and
+    """A, B and C on the fact pack. Adds to the pack: off_session_reasons,
+    each row's market_status and data_status (freshness.stamp_status), and
     suspect = true on every row the cross-check could not stand behind (unless
     the series was accepted). `second` is the second source's closes by key,
     {} when it could not be read, None when it was not asked for."""
     t0 = time.monotonic()
     accepted = accepted_series()
     facts["off_session_reasons"] = freshness.off_session_reasons(facts, now)
+    freshness.stamp_status(facts, now)
     a = freshness.verify(facts, now)
     b, detail = crosscheck.verify(facts, second)
     c = consistency.verify(facts)
@@ -89,13 +91,19 @@ def blocking(failures: list[Failure]) -> list[Failure]:
 
 def summary(checked: dict, claim_failures: list[Failure], retries: int,
             held: bool, seconds: float) -> dict:
-    """The manifest's verification block."""
+    """The manifest's verification block. A warning (severity "warn": a
+    reading written as fact) does not fail the claim check or hold the note;
+    it is listed under warnings."""
     counts: dict[str, int] = {}
     for f in checked["failures"] + claim_failures:
         counts[f.verifier] = counts.get(f.verifier, 0) + 1
+    warnings = [f for f in claim_failures if f.severity == "warn"]
     return {
         "verifiers": {**checked["status"],
-                      CLAIMS: "failed" if claim_failures else "passed"},
+                      CLAIMS: ("failed" if len(claim_failures) > len(warnings)
+                               else "passed")},
+        "warnings": [{"check": f.check, "section": f.section, "sentence": f.sentence,
+                      "message": f.message} for f in warnings],
         "failures": counts,
         "retries": retries,
         "held": held,

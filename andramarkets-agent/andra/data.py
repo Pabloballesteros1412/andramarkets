@@ -33,6 +33,11 @@ log = logging.getLogger("andra.data")
 WINDOW_DAYS = 400
 
 
+def _utc_now() -> str:
+    """Now in UTC, ISO 8601 to the second: when a source's answer came in."""
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 @dataclass
 class MarketFrame:
     px: pd.DataFrame
@@ -78,13 +83,16 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
     regularMarketTime. Read without it, those markets look as if they had not
     printed. The metadata close fills that bar, and its timestamp is kept as
     the print time whenever it is the bar's close.
+
+    Returns the closes, the print time and, for a future, the delivery month
+    it is quoted on (symbol, last, prev), read by that contract's own symbol.
     """
     import yfinance as yf
     t = yf.Ticker(ins.ticker)
     h = t.history(start=start, end=end + dt.timedelta(days=1), interval="1d",
                   auto_adjust=False)
     if h is None or h.empty:
-        return None, None
+        return None, None, None
     s = h["Close"].astype(float)
     if s.index.tz is not None:
         s.index = s.index.tz_localize(None)
@@ -105,17 +113,29 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
         if (not last.empty and last.index[-1] == day
                 and abs(last.iloc[-1] - price) <= 1e-6 * max(1.0, abs(price))):
             stamp = ts.isoformat()
+    contract = None
     if ins.ticker.endswith("=F") and meta.get("exchangeName"):
-        s = _same_contract(ins.ticker, s, meta["exchangeName"])
+        s, front = _same_contract(ins.ticker, s, meta["exchangeName"])
+        if front is None:      # Yahoo drops the odd request: once more
+            time.sleep(2)
+            s, front = _same_contract(ins.ticker, s, meta["exchangeName"])
+    else:
+        front = None
     if ins.ticker.endswith("=F") or ins.ticker == "DX-Y.NYB":   # trade into the evening
         s = _settled(s, meta, end)
+    if front:
+        symbol, c, cmeta = front
+        c = _settled(c, cmeta, end).dropna()
+        if len(c) >= 2:
+            contract = {"symbol": symbol, "last": float(c.iloc[-1]),
+                        "prev": float(c.iloc[-2])}
     if ((ins.ticker in HOURLY_CLOSE or ins.ticker.endswith("-USD"))
             and pd.isna(s.get(pd.Timestamp(end)))):
         close = _hourly_close(t, end)
         if close is not None:
             s.loc[pd.Timestamp(end)] = close
             s = s.sort_index()
-    return s, stamp
+    return s, stamp, contract
 
 
 # Once the next bar has opened, Yahoo empties the close of the one before and
@@ -168,7 +188,7 @@ MATCH_TOL = 0.002      # the contract in front is within this of the continuous 
 _MONTH_CODES = "FGHJKMNQUVXZ"
 
 
-def _same_contract(ticker: str, s: pd.Series, exchange: str) -> pd.Series:
+def _same_contract(ticker: str, s: pd.Series, exchange: str):
     """A continuous future's prior close, on the contract quoted today.
 
     Yahoo's continuous tickers jump to the next delivery month with no
@@ -188,18 +208,23 @@ def _same_contract(ticker: str, s: pd.Series, exchange: str) -> pd.Series:
 
     Not the one-day chart's chartPreviousClose: once futures reopen at 18:00
     New York it is the session's settlement, not the prior day's close.
+
+    Returns the closes and the contract in front: (symbol, its own two
+    closes, its chart metadata), or None when no delivery month could be
+    read. The cross-check compares the continuous series with it.
     """
     import yfinance as yf
     live = s.dropna()
     if len(live) < 2:
-        return s
+        return s, None
     day, before, last = live.index[-1], live.index[-2], float(live.iloc[-1])
-    best = None        # (gap to the continuous close, symbol, prior close)
+    best = None        # (gap to the continuous close, symbol, prior close, closes, metadata)
     for n in range(7):
         year, month = divmod(day.year * 12 + day.month - 1 + n, 12)
         symbol = f"{ticker[:-2]}{_MONTH_CODES[month]}{year % 100:02d}.{exchange}"
         try:
-            c = yf.Ticker(symbol).history(
+            t = yf.Ticker(symbol)
+            c = t.history(
                 start=before.date(), end=day.date() + dt.timedelta(days=1),
                 interval="1d", auto_adjust=False, raise_errors=True)["Close"]
         except Exception:  # noqa: BLE001
@@ -211,23 +236,24 @@ def _same_contract(ticker: str, s: pd.Series, exchange: str) -> pd.Series:
             continue
         gap = abs(now / last - 1)
         if best is None or gap < best[0]:
-            best = (gap, symbol, float(prev))
+            best = (gap, symbol, float(prev), c.loc[[before, day]].astype(float),
+                    t.history_metadata or {})
         if gap <= 1e-4:
             break
     if best and best[0] <= MATCH_TOL and abs(float(live.iloc[-2]) / best[2] - 1) > ROLL_TOL:
         log.info("%s rolled to %s: prior close %g replaced by that contract's %g.",
                  ticker, best[1], live.iloc[-2], best[2])
         s.loc[before] = best[2]
-    return s
+    return s, ((best[1], best[3], best[4]) if best else None)
 
 
 def _yahoo(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame:
     def one(ins):
         try:
-            return ins.key, _yahoo_one(ins, start, end)
+            return ins.key, (*_yahoo_one(ins, start, end), _utc_now())
         except Exception as e:  # noqa: BLE001
             log.warning("Yahoo %s failed: %s", ins.ticker, e)
-            return ins.key, (None, None)
+            return ins.key, (None, None, None, None)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         got = dict(pool.map(one, instrs))
@@ -240,9 +266,11 @@ def _yahoo(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFra
             still = [i.ticker for i in again if got[i.key][0] is None]
             log.info("Yahoo retry: %d of %d recovered.%s", len(again) - len(still),
                      len(again), f" Still empty: {', '.join(still)}" if still else "")
-    out = pd.DataFrame({k: s for k, (s, _) in got.items()
-                        if s is not None and s.notna().any()})
-    out.attrs["times"] = {k: t for k, (_, t) in got.items() if t}
+    out = pd.DataFrame({k: g[0] for k, g in got.items()
+                        if g[0] is not None and g[0].notna().any()})
+    out.attrs["times"] = {k: g[1] for k, g in got.items() if g[1]}
+    out.attrs["contracts"] = {k: g[2] for k, g in got.items() if g[2]}
+    out.attrs["retrieved"] = {k: g[3] for k, g in got.items() if g[3]}
     return out
 
 
@@ -256,7 +284,7 @@ def _fred(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFram
 
     from fredapi import Fred
     fred = Fred(api_key=key)
-    out = {}
+    out, retrieved = {}, {}
     # FRED sometimes answers with an empty or HTML body for a few seconds
     # ("syntax error: line 1, column 0" on every series on 21 Oct 2026).
     # Anything that fails is asked for once more after a pause.
@@ -267,6 +295,7 @@ def _fred(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFram
             try:
                 out[i.key] = fred.get_series(i.ticker, observation_start=start,
                                              observation_end=end)
+                retrieved[i.key] = _utc_now()
             except Exception as e:  # noqa: BLE001
                 log.warning("FRED %s failed (attempt %d): %s", i.ticker, attempt, e)
                 failed.append(i)
@@ -274,7 +303,9 @@ def _fred(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFram
             break
         time.sleep(5)
         todo = failed
-    return pd.DataFrame(out)
+    df = pd.DataFrame(out)
+    df.attrs["retrieved"] = retrieved
+    return df
 
 
 BIS_URL = "https://stats.bis.org/api/v1/data/WS_CBPOL/D.{areas}/all"
@@ -292,6 +323,7 @@ def _bis(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
                 raw = pd.read_csv(io.BytesIO(r.read()))
+            at = _utc_now()
             break
         except Exception as e:  # noqa: BLE001
             log.warning("BIS policy rates failed (attempt %d): %s", attempt, e)
@@ -301,7 +333,9 @@ def _bis(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame
     wide = raw.pivot_table(index="TIME_PERIOD", columns="REF_AREA", values="OBS_VALUE")
     wide.index = pd.to_datetime(wide.index)
     keys = {i.ticker: i.key for i in instrs}
-    return wide[[a for a in wide.columns if a in keys]].rename(columns=keys)
+    df = wide[[a for a in wide.columns if a in keys]].rename(columns=keys)
+    df.attrs["retrieved"] = {k: at for k in df.columns}
+    return df
 
 
 MOF_URLS = ("https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/"
@@ -384,19 +418,22 @@ def _official_one(ticker: str, start: dt.date, end: dt.date) -> pd.Series:
 def _official(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame:
     """Sovereign yields from the issuers' own daily publications, each asked
     for once more after a pause if it fails."""
-    out = {}
+    out, retrieved = {}, {}
     for i in instrs:
         for attempt in (1, 2):
             try:
                 s = _official_one(i.ticker, start, end)
                 if not s.empty:
                     out[i.key] = s
+                    retrieved[i.key] = _utc_now()
                 break
             except Exception as e:  # noqa: BLE001
                 log.warning("%s failed (attempt %d): %s", i.ticker, attempt, e)
                 if attempt == 1:
                     time.sleep(5)
-    return pd.DataFrame(out)
+    df = pd.DataFrame(out)
+    df.attrs["retrieved"] = retrieved
+    return df
 
 
 def _bloomberg(instrs: list[Instrument], start, end) -> pd.DataFrame:
@@ -488,7 +525,7 @@ def load(asof: dt.date | None = None) -> MarketFrame:
     asof = asof or dt.date.today()
     start = asof - dt.timedelta(days=WINDOW_DAYS)
 
-    frames, times = [], {}
+    frames, times, contracts, retrieved = [], {}, {}, {}
     for src, fn in PROVIDERS.items():
         instrs = [i for i in all_instruments() if i.src == src]
         if not instrs:
@@ -498,6 +535,8 @@ def load(asof: dt.date | None = None) -> MarketFrame:
             if not df.empty:
                 frames.append(df)
                 times.update(df.attrs.get("times", {}))
+                contracts.update(df.attrs.get("contracts", {}))
+                retrieved.update(df.attrs.get("retrieved", {}))
         except Exception as e:  # noqa: BLE001
             log.error("Provider %s failed outright: %s", src, e)
 
@@ -507,6 +546,7 @@ def load(asof: dt.date | None = None) -> MarketFrame:
         for key, v in _treasury(asof).items():
             if key in raw.columns:
                 raw.loc[pd.Timestamp(asof), key] = v
+                retrieved[key] = _utc_now()
         raw = raw.sort_index()
     except Exception as e:  # noqa: BLE001
         log.warning("Treasury daily files not read: %s", e)
@@ -541,7 +581,7 @@ def load(asof: dt.date | None = None) -> MarketFrame:
     if missing:
         log.warning("No print for %d series: %s", len(missing), ", ".join(missing[:12]))
 
-    snap = snapshot(raw, times)
+    snap = snapshot(raw, times, retrieved, contracts)
     stale = [k for k in _stale(raw, asof) if k not in fx_only]
     if stale:
         log.warning("%d series had no print for %s and are quoted at their last "
@@ -566,10 +606,14 @@ def _ret(s: pd.Series, n: int) -> float:
     return np.nan if len(s) <= n else 100.0 * (s.iloc[-1] / s.iloc[-1 - n] - 1.0)
 
 
-def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None) -> pd.DataFrame:
-    """Per-instrument snapshot. `times` maps key -> ISO time of the last print."""
+def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None,
+             retrieved: dict[str, str] | None = None,
+             contracts: dict[str, dict] | None = None) -> pd.DataFrame:
+    """Per-instrument snapshot. `times` maps key -> ISO time of the last
+    print, `retrieved` key -> UTC time its source answered, `contracts` key ->
+    the delivery month a future is quoted on (symbol, last, prev)."""
     meta = {i.key: i for i in all_instruments()}
-    times = times or {}
+    times, retrieved, contracts = times or {}, retrieved or {}, contracts or {}
     rows = []
     for key in px.columns:
         s = px[key].dropna()
@@ -603,5 +647,9 @@ def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None) -> pd.DataFr
             # The instrument's own last print, never the run's date.
             "date": s.index[-1].date().isoformat(),
             "time": times.get(key),
+            "retrieved_at": retrieved.get(key),
+            "contract": (contracts.get(key) or {}).get("symbol"),
+            "contract_last": (contracts.get(key) or {}).get("last"),
+            "contract_prev": (contracts.get(key) or {}).get("prev"),
         })
     return pd.DataFrame(rows).set_index("key") if rows else pd.DataFrame()

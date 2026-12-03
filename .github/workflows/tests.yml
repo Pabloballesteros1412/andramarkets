@@ -48,6 +48,7 @@ jobs:
           python -c "import pathlib, replay; replay.fetch('$REPLAY_DAY', pathlib.Path('replay/$REPLAY_DAY/input'))"
           python -c "import pathlib, replay; replay.fetch('2026-11-30', pathlib.Path('replay/2026-11-30/input'), '46522569754')"
           python -c "import pathlib, replay; replay.fetch('2026-12-01', pathlib.Path('replay/2026-12-01/input'), '46756866181')"
+          python -c "import pathlib, replay; replay.fetch('2026-12-02', pathlib.Path('replay/2026-12-02/input'), '47000347974')"
 
       - name: Tests
         env:
