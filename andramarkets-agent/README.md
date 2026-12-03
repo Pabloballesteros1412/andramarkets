@@ -109,7 +109,7 @@ andra/
   mailer.py           SMTP delivery
 verifiers/            the gate before anything is published (see below)
   freshness.py        A: every figure dated, nothing from another day as today's move
-  crosscheck.py       B: key series against Stooq, WTI against Brent, yields against ETFs
+  crosscheck.py       B: key series against their ETFs, WTI against Brent, yields against ETFs
   consistency.py      C: one moving average per instrument, stored precision
   claims.py           D: every sentence of the note against the fact pack
 templates/
@@ -268,9 +268,12 @@ run can still publish.
 
 A series the cross-check marks suspect can be released after a person has
 looked at it: Actions > Daily market close > Run workflow, with its key in
-`accept` (for example `brent`). The second source is Stooq's daily CSV, which
-needs no key; when it cannot be read the manifest says `unavailable` and the
-checks that need no second source still run.
+`accept` (for example `brent`). The second source is the ETF that tracks each
+series (SPY, QQQ, DIA, IWM, UUP, USO, BNO, GLD), compared on the session
+change; it needs no key. Currencies, the VIX and yields have no ETF that
+follows them day by day and are not covered. When it cannot be read the
+manifest says `unavailable` and the checks that need no second source still
+run.
 
 Every manifest carries a `verification` block: the result of each verifier
 (passed, failed, suspect, unavailable), the number of rewrites and the

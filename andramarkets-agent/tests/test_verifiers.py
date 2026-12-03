@@ -390,26 +390,31 @@ def test_holiday_is_told_from_a_late_print():
     assert freshness.explain("ust10y", dt.date(2026, 12, 1)) == "not_yet_published"
 
 
-def test_stooq_csv_is_read_and_anything_else_is_empty():
-    text = ("Date,Open,High,Low,Close,Volume\n2026-11-30,91.2,92.0,90.1,90.44,1000\n"
-            "2026-12-01,90.5,95.1,90.4,94.79,1200\n")
-    s = crosscheck.parse_stooq(text)
-    assert list(s.index.strftime("%Y-%m-%d")) == ["2026-11-30", "2026-12-01"]
-    assert s.iloc[-1] == 94.79
-    assert crosscheck.parse_stooq("No data").empty
-    assert crosscheck.parse_stooq("Exceeded the daily hits limit").empty
+def test_a_fund_that_cannot_be_read_is_left_out(monkeypatch):
+    def one(symbol, start, end):
+        if symbol == "BNO":
+            raise TimeoutError("timed out")
+        return pd.Series([100.0, 101.0], index=pd.to_datetime(["2026-11-30", "2026-12-01"]))
+
+    monkeypatch.setattr(crosscheck, "_proxy_one", one)
+    got = crosscheck.fetch_second_source(dt.date(2026, 12, 1))
+    assert sorted(got) == sorted(k for k in crosscheck.PROXY if k != "brent")
 
 
-def test_unreachable_second_source_costs_one_short_timeout(monkeypatch):
-    calls = []
+def test_a_fund_with_no_bar_for_the_session_is_unavailable(dec1):
+    second = {"spx": pd.Series([100.0, 101.0], index=pd.to_datetime(
+        ["2026-11-27", "2026-11-30"]))}
+    found, detail = crosscheck.compare(dec1[0], second)
+    assert found == [] and detail["spx"]["status"] == "unavailable"
 
-    def down(symbol, start, end, timeout=15):
-        calls.append((symbol, timeout))
-        raise TimeoutError("timed out")
 
-    monkeypatch.setattr(crosscheck, "_stooq_one", down)
-    assert crosscheck.fetch_second_source(dt.date(2026, 12, 1)) == {}
-    assert calls == [("^spx", 8)]
+def test_an_index_a_point_from_its_fund_is_suspect(dec1):
+    spx = next(r for r in dec1[0]["us_equity"] if r["key"] == "spx")
+    second = {"spx": pd.Series([100.0, 100.0 * (1 + (spx["chg"] + 1.0) / 100)],
+                               index=pd.to_datetime(["2026-11-30", "2026-12-01"]))}
+    found, detail = crosscheck.compare(dec1[0], second)
+    assert _one(found, "second_source", "spx").severity == "suspect"
+    assert detail["spx"]["proxy"] == "SPY"
 
 
 def test_second_source_within_tolerance_passes(dec1):

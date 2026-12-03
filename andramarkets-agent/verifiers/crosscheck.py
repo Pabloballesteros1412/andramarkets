@@ -1,10 +1,16 @@
 """B. Cross-check of the key series.
 
-Against a second, independent source: Stooq's daily closes (free, no key).
-Each key series is compared on the date of its own print, in level and in
-change. A series outside tolerance is marked suspect: which of the two
-sources is wrong cannot be known from here, so the note is held until
-someone has looked.
+Against a second reading: the exchange-traded fund that tracks each series.
+The fund is a different instrument with its own price, so a wrong print on
+the series (a stale bar, another contract, another day) shows as a gap
+between the two session changes. A series outside tolerance is marked
+suspect: which of the two is wrong cannot be known from here, so the note is
+held until someone has looked. Both come from Yahoo, so this does not catch
+Yahoo being wrong about everything at once.
+
+Until 2 December 2026 the second source was Stooq's daily CSV. Stooq now
+answers with a browser check instead of the file, and the cross-check read
+nothing.
 
 And three checks that need no second source: WTI against Brent, the long
 Treasury ETFs against the 10-year yield, and each change against its own
@@ -16,9 +22,7 @@ closed at 94.79, up 4.81%, with WTI up 4.77% in the same pack.
 from __future__ import annotations
 
 import datetime as dt
-import io
 import logging
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
@@ -29,113 +33,75 @@ from .common import CROSS_SOURCE, Failure, row_date, rows_by_key
 
 log = logging.getLogger("andra.verify")
 
-STOOQ_URL = "https://stooq.com/q/d/l/?s={symbol}&d1={start}&d2={end}&i=d"
-STOOQ = {"spx": "^spx", "ndx": "^ndx", "dji": "^dji", "rut": "^rut", "vix": "^vix",
-         "wti": "cl.f", "brent": "cb.f", "gold": "gc.f", "dxy": "dx.f",
-         "eurusd": "eurusd", "usdjpy": "usdjpy", "ust2y": "2usy.b", "ust10y": "10usy.b"}
-
-# (change, level). Change in percentage points and level in percent, or both
-# in basis points for a yield. Indices have one official close. Futures and
-# currencies trade around the clock, and two sources cut the day at different
-# times, so they get more room; the VIX moves ten times as much as an index.
-TOLERANCE = {"index": (0.3, 0.5), "round_the_clock": (0.6, 0.75),
-             "vix": (2.5, 2.5), "yield": (6.0, 8.0)}
-KIND = {"spx": "index", "ndx": "index", "dji": "index", "rut": "index", "vix": "vix",
-        "wti": "round_the_clock", "brent": "round_the_clock", "gold": "round_the_clock",
-        "dxy": "round_the_clock", "eurusd": "round_the_clock",
-        "usdjpy": "round_the_clock", "ust2y": "yield", "ust10y": "yield"}
+# key -> (fund, points allowed between the two session changes). Measured on
+# the 500 sessions to 2 December 2026: an index and its fund were within 0.2
+# points on 99 days in 100, the dollar index within 0.4. Crude and gold settle
+# earlier than the funds close at 16:00 New York and were 4 to 5 and 2.4
+# points apart on the worst day in 100, so only a gross error shows there.
+# Currencies, the VIX and yields have no fund that follows them day by day.
+PROXY = {"spx": ("SPY", 0.75), "ndx": ("QQQ", 0.75), "dji": ("DIA", 0.75),
+         "rut": ("IWM", 0.75), "dxy": ("UUP", 0.75),
+         "wti": ("USO", 5.0), "brent": ("BNO", 5.0), "gold": ("GLD", 3.0)}
 
 CRUDE_GAP = 3.0        # points between the WTI and Brent session changes
 YIELD_MOVE, ETF_MOVE = 3.0, 0.25    # bp on the 10-year, % on TLT and IEF
 
 
 # ----------------------------------------------------------- second source
-def _stooq_one(symbol: str, start: dt.date, end: dt.date, timeout: int = 15) -> pd.Series:
-    url = STOOQ_URL.format(symbol=urllib.request.quote(symbol),
-                           start=start.strftime("%Y%m%d"), end=end.strftime("%Y%m%d"))
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - fixed https URL
-        return parse_stooq(r.read().decode("utf-8", "replace"))
+def _proxy_one(symbol: str, start: dt.date, end: dt.date) -> pd.Series:
+    """A fund's daily closes, dividends added back so that the day it pays
+    one is not read as a fall."""
+    import yfinance as yf
+    h = yf.Ticker(symbol).history(start=start, end=end + dt.timedelta(days=1),
+                                  interval="1d", auto_adjust=True)
+    s = h["Close"].astype(float)
+    s.index = s.index.tz_localize(None).normalize()
+    return s.dropna()
 
 
-def parse_stooq(text: str) -> pd.Series:
-    """Closes by date from a Stooq daily CSV (Date,Open,High,Low,Close,...).
-    Anything else (its "No data" page, a quota notice) is an empty series."""
-    if not text.lstrip().startswith("Date,"):
-        return pd.Series(dtype=float)
-    d = pd.read_csv(io.StringIO(text))
-    if "Close" not in d.columns:
-        return pd.Series(dtype=float)
-    s = pd.Series(d["Close"].astype(float).values, index=pd.to_datetime(d["Date"]))
-    return s.dropna().sort_index()
-
-
-def fetch_second_source(asof: dt.date, keys=tuple(STOOQ)) -> dict[str, pd.Series]:
-    """Each key series from Stooq, the last three weeks. A series that cannot
-    be read is left out: the check then reports it as unavailable."""
+def fetch_second_source(asof: dt.date) -> dict[str, pd.Series]:
+    """Each key series' fund, the last three weeks. One that cannot be read
+    is left out: the check then reports it as unavailable."""
     start = asof - dt.timedelta(days=21)
-    # One request first: when the source cannot be reached at all (it timed
-    # out on every series from GitHub's runners on 1 December 2026), the run
-    # waits for one short timeout, not for thirteen long ones.
-    try:
-        first = _stooq_one(STOOQ[keys[0]], start, asof, timeout=8)
-    except Exception as e:  # noqa: BLE001
-        log.warning("Second source not reachable (%s): cross-check unavailable.", e)
-        return {}
 
     def one(key):
         try:
-            return key, _stooq_one(STOOQ[key], start, asof)
+            return key, _proxy_one(PROXY[key][0], start, asof)
         except Exception as e:  # noqa: BLE001
-            log.warning("Second source: %s (%s) not read: %s", key, STOOQ[key], e)
+            log.warning("Second source: %s (%s) not read: %s", key, PROXY[key][0], e)
             return key, pd.Series(dtype=float)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        got = {keys[0]: first, **dict(pool.map(one, keys[1:]))}
+        got = dict(pool.map(one, PROXY))
     return {k: s for k, s in got.items() if not s.empty}
 
 
 def compare(facts: dict, second: dict[str, pd.Series]) -> tuple[list[Failure], dict]:
-    """The key series against the second source. Returns the failures and,
-    per series, what was compared (for the report and the run log)."""
+    """The key series against their funds, on the session change. Returns the
+    failures and, per series, what was compared (for the report and the log)."""
     rows, out, detail = rows_by_key(facts), [], {}
-    for key, kind in KIND.items():
+    for key, (fund, tol) in PROXY.items():
         r, s = rows.get(key), second.get(key)
-        if r is None or r.get("last") is None:
+        if r is None or r.get("chg") is None:
             continue
         day = pd.Timestamp(row_date(r) or facts["date"])
-        if s is None or day not in s.index:
+        upto = s[s.index <= day] if s is not None else []
+        if len(upto) < 2 or upto.index[-1] != day:
             detail[key] = {"status": "unavailable"}
             continue
-        upto = s[s.index <= day]
-        last2 = float(upto.iloc[-1])
-        prev2 = float(upto.iloc[-2]) if len(upto) > 1 else None
-        tol_chg, tol_lvl = TOLERANCE[kind]
-        if kind == "yield":
-            lvl_gap = abs(r["last"] - last2) * 100
-            chg2 = (last2 - prev2) * 100 if prev2 is not None else None
-            unit = "bp"
-        else:
-            lvl_gap = abs(r["last"] / last2 - 1) * 100
-            chg2 = (last2 / prev2 - 1) * 100 if prev2 else None
-            unit = "%"
-        chg_gap = abs(r["chg"] - chg2) if chg2 is not None and r.get("chg") is not None else None
-        bad = lvl_gap > tol_lvl or (chg_gap is not None and chg_gap > tol_chg)
+        chg2 = (float(upto.iloc[-1]) / float(upto.iloc[-2]) - 1) * 100
+        bad = abs(r["chg"] - chg2) > tol
         detail[key] = {"status": "suspect" if bad else "passed",
-                       "date": day.date().isoformat(),
-                       "last": r["last"], "second_last": round(last2, 4),
-                       "chg": r.get("chg"),
-                       "second_chg": None if chg2 is None else round(chg2, 2)}
+                       "date": day.date().isoformat(), "proxy": fund,
+                       "chg": r["chg"], "second_chg": round(chg2, 2)}
         if bad:
             out.append(Failure(
                 CROSS_SOURCE, "second_source",
-                f"{r['name']} differs from the second source by more than the "
-                f"tolerance ({tol_chg} on the change, {tol_lvl} on the level, in "
-                f"{'bp' if unit == 'bp' else 'points and percent'}).",
+                f"{r['name']} and the fund that tracks it ({fund}) moved more "
+                f"than {tol} points apart on the session.",
                 section=f"{r['block']}[{key}]",
-                expected=f"Stooq {day.date()}: last {last2:g}, change "
-                         f"{'n/a' if chg2 is None else format(chg2, '+.2f')}{unit}",
-                found=f"last {r['last']}, change {r.get('chg')}{unit}",
+                expected=f"{fund} {day.date()}: change {chg2:+.2f}%",
+                found=f"change {r['chg']:+.2f}%",
                 series=key, severity="suspect"))
     return out, detail
 
