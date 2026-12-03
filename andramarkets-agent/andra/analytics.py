@@ -8,7 +8,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .data import MATCH_TOL, ROLL_TOL, MarketFrame
+from .data import MarketFrame
+from .futures import month_name
+from .settlements import CHANGE_TOL, LEVEL_TOL
 from .universe import BLOCKS, all_instruments, fx_only_keys
 
 # (key, field, sign). Sign is +1 when a rise means risk appetite.
@@ -118,8 +120,13 @@ def move_type(v: list) -> str:
     "bear steepening", so notes on days when all yields fell called the move
     bearish (13 notes between September and November 2026).
     """
-    if max(v) - min(v) < 3:
-        return "parallel shift"
+    # Parallel: every tenor the same way, by about as much. A shift of 0, +1,
+    # +1 and 0bp went out as "a parallel shift" on 3 December 2026.
+    if all(x > 0 for x in v) or all(x < 0 for x in v):
+        if max(v) - min(v) < 3:
+            return "parallel shift"
+    elif max(abs(x) for x in v) <= 1:
+        return "little changed"
     shape = "steepening" if v[-1] > v[0] else "flattening"
     if all(x <= 0 for x in v):
         return f"bull {shape}"
@@ -523,21 +530,31 @@ def methodology(mf: MarketFrame | None = None) -> dict:
         "range_52w": {"window_sessions": 252, "includes_session_close": True,
                       "close_used": "daily closes, not intraday highs or lows"},
         "futures": {
-            "series": "front-month continuous contract (CL=F for WTI, BZ=F for Brent)",
-            "reference_contract": "the delivery month whose own close is nearest to "
-                                  "the continuous close; each row carries it as "
-                                  "contract, with contract_last and contract_prev",
-            "roll": "when the continuous series has moved to a new delivery month, "
-                    "the session change is measured on that contract's own prior "
-                    f"close (prior closes more than {ROLL_TOL:.1%} apart are two "
-                    f"contracts; a contract matches within {MATCH_TOL:.1%})",
+            "reference_contract": "the delivery month the exchange lists as the "
+                                  "reference, from its own rules: Brent, the month "
+                                  "whose last trading day (the last UK business day of "
+                                  "the second month before delivery) has not passed; "
+                                  "WTI, last trading day three business days before "
+                                  "the 25th of the month before delivery; natural "
+                                  "gas, three business days before the delivery "
+                                  "month; metals, grains and softs, the first month "
+                                  "of the exchange's active cycle whose delivery has "
+                                  "not started. Each row carries it as contract "
+                                  "(exchange code, e.g. BZG27) and contract_month",
+            "close": "the session's settlement of that contract",
+            "previous_close": "the same contract's close of the previous session, "
+                              "from the agent's own history of published closes; "
+                              "prev_source says history, or exchange when the "
+                              "history does not have it (first day on a contract)",
+            "history": "longer windows (moving averages, 52-week range) use the "
+                       "front-month series, which follows the reference contract",
             "settlement": "a read after the 18:00 New York reopen takes the "
                           "session's settlement, not the next trade date's price",
-            "cross_check": "the continuous close and session change against the "
-                           "reference contract read by its own symbol: more than "
-                           "0.5% (level) or 0.5 points (change) apart holds the "
-                           "note. Both readings come from Yahoo Finance; the fund "
-                           "that tracks each (USO, BNO) is a third control.",
+            "cross_check": f"WTI and Brent against the exchange's own published "
+                           f"settlement of the same contract: more than "
+                           f"{LEVEL_TOL}% (level) or {CHANGE_TOL} points (change) "
+                           f"apart, or a settlement that cannot be read, holds "
+                           f"the note",
         },
         "regional_averages": {
             "formula": "simple unweighted mean of the session change (%) of the "
@@ -589,12 +606,13 @@ def methodology(mf: MarketFrame | None = None) -> dict:
     }
     if mf is not None and "contract" in mf.snap.columns:
         used = mf.snap["contract"].dropna()
-        out["futures"]["contracts_used"] = {k: str(v) for k, v in used.items()}
+        out["futures"]["contracts_used"] = {k: f"{v} ({month_name(v)})"
+                                            for k, v in used.items()}
     return out
 
 
 # Per row: fields added when the snapshot has them (a futures contract).
-_ROW_OPTIONAL = ("contract", "contract_last", "contract_prev")
+_ROW_OPTIONAL = ("contract", "contract_last", "contract_prev", "prev_source")
 
 
 def fact_pack(mf: MarketFrame) -> dict:
@@ -619,6 +637,8 @@ def fact_pack(mf: MarketFrame) -> dict:
             for c in _ROW_OPTIONAL:
                 if c in r and pd.isna(r[c]):
                     del r[c]
+            if r.get("contract"):
+                r["contract_month"] = month_name(r["contract"])
             # True when the print is not from the session reported on. The
             # verifiers then narrow it to "the market held no session" and
             # give the row its market_status and data_status

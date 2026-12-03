@@ -21,6 +21,9 @@ log = logging.getLogger("andra.settlements")
 URL = ("https://www.cmegroup.com/CmeWS/mvc/Settlements/Futures/Settlements/"
        "{product}/FUT?strategy=DEFAULT&tradeDate={date}&pageSize=50")
 PRODUCTS = {"wti": 425, "brent": 424}
+# The fact pack's close against the settlement: percent apart on the level,
+# points apart on the session change. Beyond either, the note is held.
+LEVEL_TOL, CHANGE_TOL = 0.5, 0.3
 _MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 _CODES = "FGHJKMNQUVXZ"
 

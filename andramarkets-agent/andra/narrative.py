@@ -77,6 +77,17 @@ this as rotation into defensives" is a reading. Never use "because", "driven
 by", "on the back of", "found support", "rotation" or "regime" in a sentence
 that does not carry that mark.
 
+CLAIMS THAT ARE CHECKED
+"Every", "all", "across the board" and "uniformly" must hold for every member
+of the group, with no exception. "Parallel" only when every tenor moved the
+same way by about as much (curve.move_type says so). "Narrow",
+"concentrated" or "mega-cap-led" only when the equal-weight S&P 500 did worse
+than the S&P 500. A factor spread named "A minus B" above zero favours A.
+"Cut" or "eased" only for a bank whose move is negative, "hiked" or
+"tightened" only for a positive one. A 52-week high or low "for USD/XXX" is
+the pair's own (extremes). Mention no auction, speech, earnings or other
+event that is not in the calendar.
+
 NUMBER STYLE
 Percentages to two decimals with a sign: +0.84%, -1.23%. Rate moves in basis
 points: +7bp. US convention for thousands and decimals.

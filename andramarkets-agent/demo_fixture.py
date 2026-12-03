@@ -63,7 +63,7 @@ STOCKS = {
 # fixture is the same series it was before the FX analysis was added.
 FX_MORE = {"nzdusd": (0.5842, .0050), "usdkrw": (1386.40, .0045),
            "usdzar": (17.62, .0068)}
-POLICY = {"fedupper": 4.00, "fedlower": 3.75, "ecbdfr": 2.00, "pol_jp": 0.75,
+POLICY = {"fedupper": 4.00, "fedlower": 3.75, "pol_ez": 2.00, "pol_jp": 0.75,
           "pol_gb": 3.75, "pol_ch": 0.00, "pol_ca": 2.50, "pol_au": 3.60,
           "pol_nz": 2.75, "pol_cn": 1.40, "pol_mx": 7.25, "pol_br": 14.25,
           "pol_in": 5.50, "pol_kr": 2.50, "pol_za": 7.00, "pol_tr": 39.50}
@@ -225,7 +225,7 @@ def demo_note() -> Note:
         "between a valuation adjustment and the start of something else gets "
         "settled.",
         "watching": [
-            "Long-end Treasury auction and the behaviour of indirect demand.",
+            "Whether the 30-year yield holds above the level it closed at today.",
             "US price data and the pass-through to breakeven inflation.",
             "European open and the adjustment left over from the US close.",
             "Volatility term structure. An inversion changes the read.",

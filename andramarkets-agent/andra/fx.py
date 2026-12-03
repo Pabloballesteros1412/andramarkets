@@ -53,7 +53,7 @@ PAIRS = (
 # currency -> (MarketFrame key of its policy rate, central bank, short name)
 BANKS = {
     "USD": ("fedupper", "Federal Reserve", "Fed"),
-    "EUR": ("ecbdfr", "European Central Bank", "ECB"),
+    "EUR": ("pol_ez", "European Central Bank", "ECB"),
     "JPY": ("pol_jp", "Bank of Japan", "BoJ"),
     "GBP": ("pol_gb", "Bank of England", "BoE"),
     "CHF": ("pol_ch", "Swiss National Bank", "SNB"),
@@ -68,7 +68,6 @@ BANKS = {
     "ZAR": ("pol_za", "South African Reserve Bank", "SARB"),
     "TRY": ("pol_tr", "Central Bank of the Republic of Turkiye", "CBRT"),
 }
-SOURCES = {"fred": "FRED", "bis": "BIS central bank policy rates (WS_CBPOL)"}
 
 WORDS_MIN, WORDS_MAX = 800, 1200
 # Asked for explicitly: given only the range, the model aims at the ceiling,
@@ -104,8 +103,9 @@ def _policy(mf, key: str) -> dict | None:
     ins = next(i for i in BLOCKS["policy"] if i.key == key)
     as_of = (str(mf.snap.at[key, "date"]) if key in mf.snap.index
              else s.index[-1].date().isoformat())
+    # No vendor name or series code: what is published names the central
+    # bank, never where the figure was read.
     out = {"rate": round(float(s.iloc[-1]), 2), "as_of": as_of,
-           "source": SOURCES[ins.src], "series": ins.ticker,
            "last_decision": None, "last_change_bp": None}
     d = s.diff()
     moved = d[d.abs() > 1e-9]

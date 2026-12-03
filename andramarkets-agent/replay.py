@@ -179,8 +179,11 @@ def archived_frame(facts: dict):
     times = {r["key"]: r.get("time") for r in rows if r.get("key") in cols and r.get("time")}
     retrieved = {r["key"]: r["retrieved_at"] for r in rows
                  if r.get("key") in cols and r.get("retrieved_at")}
-    contracts = {r["key"]: {"symbol": r["contract"], "last": r.get("contract_last"),
-                            "prev": r.get("contract_prev")}
+    # Archives before 4 December 2026 name the contract by the vendor's
+    # symbol (BZH27.NYM): the exchange code is the part before the dot.
+    contracts = {r["key"]: {"symbol": r["contract"].split(".")[0],
+                            "last": r.get("contract_last"), "prev": r.get("contract_prev"),
+                            "prev_source": r.get("prev_source")}
                  for r in rows if r.get("key") in cols and r.get("contract")}
     snap = snapshot(raw, times, retrieved, contracts)
     return MarketFrame(px=raw.ffill(), snap=snap, asof=target.date(),
@@ -259,7 +262,8 @@ def compare(old_facts: dict, new_facts: dict, tol: float = 0.0015) -> list[tuple
         # the unrounded copy, the contract's closes and the count of sessions
         # in each window on 3 December 2026.
         if x is None and k.endswith((".prev", ".sessions", ".contract_last",
-                                     ".contract_prev")):
+                                     ".contract_prev", ".contract_month",
+                                     ".prev_source")):
             continue
         # calc repeats the figures above unrounded: one listing is enough.
         if k.startswith(("calc.", "methodology.")) or ".calc." in k:

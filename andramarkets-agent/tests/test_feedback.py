@@ -207,8 +207,8 @@ def test_methodology_is_in_the_pack(facts):
     assert "simple unweighted mean" in m["regional_averages"]["formula"]
     assert "Nikkei 225" in m["regional_averages"]["constituents"]["Asia-Pacific"]
     assert m["sovereign_spreads"]["formula"] == "100 x (UST 10-year yield - local 10-year yield)"
-    assert "delivery month" in m["futures"]["reference_contract"]
-    assert f"{data.ROLL_TOL:.1%}" in m["futures"]["roll"]
+    assert "last trading day" in m["futures"]["reference_contract"]
+    assert "same contract" in m["futures"]["previous_close"]
     name, key = next(iter(freshness.SOVEREIGN_BY_NAME.items()))
     assert facts["calc"]["sovereign_spreads"][name]["bp"] == pytest.approx(
         100 * (facts["calc"]["treasury_curve"]["ust10y"]["last"]
@@ -216,56 +216,57 @@ def test_methodology_is_in_the_pack(facts):
 
 
 # --------------------------------------------------- 7. reference contract
-def _with_contract(mf, key, symbol, last, prev):
-    mf.snap.loc[key, ["contract", "contract_last", "contract_prev"]] = [symbol, last, prev]
+# The rules and the three days of Brent are in tests/test_futures.py.
+def _with_contract(mf, key, code, last, prev):
+    mf.snap.loc[key, ["contract", "contract_last", "contract_prev"]] = [code, last, prev]
 
 
-def test_the_contract_in_front_is_read_by_its_own_symbol(monkeypatch):
+def _settled(mf, scale=1.0):
+    return {code: {"settle": mf.snap.at[key, "last"] * scale,
+                   "prev": mf.snap.at[key, "prev"] * scale}
+            for key, code in (("wti", "CLF27"), ("brent", "BZG27"))}
+
+
+def test_the_reference_contract_is_read_by_its_own_symbol(monkeypatch, tmp_path):
+    from andra import futures
     from tests.test_prints import BRENT, EVENING, ROLLED, fake_futures
+    monkeypatch.setattr(futures, "HISTORY", tmp_path / "h.csv")
     fake_futures(monkeypatch, ROLLED, EVENING)
     _, _, contract = data._yahoo_one(BRENT, dt.date(2026, 11, 1), DAY)
-    assert contract == {"symbol": "BZH27.NYM", "last": 93.01, "prev": 92.18}
+    assert contract == {"symbol": "BZG27", "last": 95.81, "prev": 94.79,
+                        "prev_source": "exchange"}
 
 
-def test_brent_within_half_a_percent_of_its_contract_passes(mf):
-    for key, symbol in (("wti", "CLF27.NYM"), ("brent", "BZG27.NYM")):
-        _with_contract(mf, key, symbol, mf.snap.at[key, "last"] * 1.004,
-                       mf.snap.at[key, "prev"] * 1.004)
+def test_brent_within_half_a_percent_of_the_settlement_passes(mf):
+    for key, code in (("wti", "CLF27"), ("brent", "BZG27")):
+        _with_contract(mf, key, code, mf.snap.at[key, "last"], mf.snap.at[key, "prev"])
     pack = fact_pack(mf)
     brent = next(r for r in pack["commodities"] if r["key"] == "brent")
-    assert brent["contract"] == "BZG27.NYM" and brent["contract_last"] == round(
-        mf.snap.at["brent", "contract_last"], 2)
-    assert pack["methodology"]["futures"]["contracts_used"]["brent"] == "BZG27.NYM"
-    found, detail = crosscheck.reference_contract(pack)
+    assert (brent["contract"], brent["contract_month"]) == ("BZG27", "February 2027")
+    assert pack["methodology"]["futures"]["contracts_used"]["brent"] == "BZG27 (February 2027)"
+    found, detail = crosscheck.settlement(pack, _settled(mf, 1.004))
     assert not found and detail["brent"]["status"] == "passed"
     assert "contract" not in next(r for r in pack["us_equity"] if r["key"] == "spx")
 
 
-def test_brent_more_than_half_a_percent_from_its_contract_holds_the_note(mf):
-    _with_contract(mf, "wti", "CLF27.NYM", mf.snap.at["wti", "last"], mf.snap.at["wti", "prev"])
-    _with_contract(mf, "brent", "BZG27.NYM", mf.snap.at["brent", "last"] * 1.006,
-                   mf.snap.at["brent", "prev"] * 1.006)
+def test_brent_more_than_half_a_percent_from_the_settlement_holds_the_note(mf):
+    for key, code in (("wti", "CLF27"), ("brent", "BZG27")):
+        _with_contract(mf, key, code, mf.snap.at[key, "last"], mf.snap.at[key, "prev"])
     pack = fact_pack(mf)
-    checked = verifiers.verify_facts(pack, second={})
-    f = _checks(checked["failures"], "reference_contract")[0]
+    settled = _settled(mf)
+    settled["BZG27"] = {k: v * 1.006 for k, v in settled["BZG27"].items()}
+    checked = verifiers.verify_facts(pack, second={}, settled=settled)
+    f = _checks(checked["failures"], "settlement")[0]
     assert f.series == "brent" and f.severity == "suspect"
     assert [x.series for x in verifiers.blocking(checked["failures"])] == ["brent"]
     assert next(r for r in pack["commodities"] if r["key"] == "brent")["suspect"] is True
-    assert checked["second_source"]["series"]["brent"]["reference_contract"]["level_gap_pct"] > 0.5
-
-
-def test_a_session_change_apart_from_the_contracts_holds_the_note(mf):
-    # The roll that went unnoticed on 2 December 2026: same close, another prior close.
-    _with_contract(mf, "brent", "BZH27.NYM", mf.snap.at["brent", "last"],
-                   mf.snap.at["brent", "prev"] * 0.97)
-    found, _ = crosscheck.reference_contract(fact_pack(mf))
-    assert [f.series for f in found if "apart" in f.message] == ["brent"]
+    assert checked["second_source"]["series"]["brent"]["settlement"]["level_gap_pct"] > 0.5
 
 
 def test_crude_with_no_contract_to_compare_holds_the_note(mf):
-    found, detail = crosscheck.reference_contract(fact_pack(mf))
+    found, detail = crosscheck.settlement(fact_pack(mf), _settled(mf))
     assert {f.series for f in found} == {"wti", "brent"}
-    assert detail["wti"] == {"status": "suspect", "contract": None}
+    assert detail["wti"]["status"] == "suspect" and detail["wti"]["contract"] is None
 
 
 # ------------------------------------------------ 8. technicals and extremes
@@ -356,7 +357,7 @@ def test_an_extreme_is_read_from_the_instrument_it_is_said_of(facts):
 ])
 def test_a_reading_written_as_fact_is_a_warning(sentence, what):
     f, = claims.interpretation("equities", sentence, {}, {})
-    assert f.check == "interpretation" and f.severity == "warn" and what in f.message
+    assert f.check == "interpretation" and f.severity == "error" and what in f.message
 
 
 @pytest.mark.parametrize("sentence", [
@@ -370,16 +371,14 @@ def test_a_marked_reading_and_a_plain_fact_pass(sentence):
     assert claims.interpretation("equities", sentence, {}, {}) == []
 
 
-def test_a_reading_left_as_fact_is_listed_and_does_not_hold(facts):
+def test_a_reading_left_as_fact_holds_the_note(facts):
+    # Until 4 December 2026 it was only listed as a warning.
     found = verifiers.verify_note(
         {"equities": "Breadth confirmed the rotation into defensives."}, facts)
     assert [f.check for f in found] == ["interpretation"]
     checked = verifiers.verify_facts(facts)
-    s = verifiers.summary(checked, found, 2, False, 0.0)
-    assert s["verifiers"]["claims"] == "passed"
-    assert s["warnings"] == [{"check": "interpretation", "section": "equities",
-                              "sentence": "Breadth confirmed the rotation into defensives.",
-                              "message": found[0].message}]
+    s = verifiers.summary(checked, found, 2, True, 0.0)
+    assert s["verifiers"]["claims"] == "failed" and s["warnings"] == []
 
 
 def test_the_writer_is_told_to_mark_readings():

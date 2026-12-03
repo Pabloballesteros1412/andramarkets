@@ -310,14 +310,25 @@ only ever added to it, never renamed or removed.
   moving averages (window, closes used, session's close included), the
   futures contract and roll rule, the regional averages (simple mean, with
   constituents), the spreads (100 x (UST - local)) and the status values.
-- **Crude.** WTI and Brent are read twice: the continuous series, and the
-  delivery month it is quoted on by its own symbol (`contract`,
-  `contract_last`, `contract_prev` on the row). More than 0.5% between the
-  two closes, or 0.5 points between the two session changes, marks the series
-  suspect and holds the note; so does a crude row with no contract to compare
-  with. Both readings come from Yahoo Finance, so this catches a roll or a
-  bad bar, not Yahoo being wrong on both symbols; the ETF (USO, BNO) stays as
-  a third control.
+- **Futures.** Every future is quoted on the exchange's reference contract,
+  worked out from the exchange's own rules (`andra/futures.py`): Brent, the
+  month whose last trading day (last UK business day of the second month
+  before delivery) has not passed; WTI, three business days before the 25th
+  of the month before delivery; natural gas, three business days before
+  delivery; metals, grains and softs, the first month of the active cycle
+  whose delivery has not started. The row carries `contract` (exchange code,
+  e.g. `BZG27`) and `contract_month`. The previous close is the same
+  contract's close of the previous session, from `data/history/futures.csv`
+  (written after each published run and committed with `.last_published`);
+  `prev_source` says `history`, or `exchange` when the history does not have
+  it. On 1, 2 and 3 December 2026 Brent went out on the March contract.
+- **Crude cross-check.** WTI and Brent against the exchange's own settlement
+  of the same contract (`andra/settlements.py`): more than 0.5% on the close
+  or 0.3 points on the change holds the note and sends the alert email; so
+  does a settlement that cannot be read. The fund (USO, BNO) stays as a third
+  control.
+- **No vendors.** Nothing published or sent names a data vendor, a vendor's
+  series code or a vendor ticker (`tests/test_no_vendors.py`).
 - **Extremes.** An instrument is in `extremes` only when its close of the
   session equals its 52-week high or low (`last == high52`, unrounded, both
   on the row). `technicals` quotes the same close as the row.
@@ -332,6 +343,13 @@ only ever added to it, never renamed or removed.
   rotation or a change of regime as the desk's reading ("we read this as",
   "in our reading", "we see"). A sentence that states one as fact is sent
   back with the other claim failures; if it is still there after the two
-  rewrites the note goes out and the sentence is listed under
-  `verification.warnings` in the manifest and in the email. Headlines are
-  not checked.
+  rewrites the note is held like any other claim failure. Headlines are not
+  checked.
+- **Claims added on 4 December 2026.** Universals ("every", "all", "across
+  the board", "uniformly") against every member of the group; "parallel"
+  against the shift of every tenor; "narrow" or "mega-cap-led" against the
+  equal-weight S&P 500; "in X's favor" against the factor spread; "cut" or
+  "hiked" against the bank's moves; "52-week low for USD/XXX" against the
+  pair; "best across any region" against every region; and no auction,
+  speech or earnings that is not in the calendar. The sentences that went
+  out on 1 and 3 December are tests (`tests/test_claims_real.py`).
