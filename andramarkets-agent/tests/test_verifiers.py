@@ -591,3 +591,32 @@ def test_a_fund_whose_bar_was_emptied_is_read_from_its_last_trade(monkeypatch):
                         types.SimpleNamespace(Ticker=Ticker))
     s = crosscheck._proxy_one("SPY", dt.date(2026, 11, 11), dt.date(2026, 12, 2))
     assert s.loc["2026-12-02"] == 738.75
+
+
+def test_a_run_with_no_count_needs_one_in_the_pack(dec1):
+    # The 2 December note: the KOSPI has no streak data in the pack.
+    facts = _with_tech(dec1[0], rut={"streak_sessions": 7, "prior_streak_sessions": -2},
+                       ndx={"streak_sessions": -1, "prior_streak_sessions": 3})
+    for bad in ("KOSPI rose +1.22%, continuing a run of strength in Korean equities.",
+                "The Nasdaq 100 fell, extending its losing streak.",
+                "The Russell 2000 slipped, extending its losing streak."):
+        assert [f.check for f in claims.verify({"international": bad}, facts)] == ["streak"]
+    ok = "The Russell 2000 rose again, extending its winning streak."
+    assert claims.verify({"equities": ok}, facts) == []
+
+
+def test_a_market_that_traded_did_print(dec1):
+    # The 2 December note: "The ASX 200 and NZX 50 did not print for this
+    # session." Both traded; their closes were not yet available.
+    facts = json.loads(json.dumps(dec1[0]))
+    for r in facts["apac"]:
+        if r["key"] in ("asx", "nz50"):
+            r.update(date="2026-11-30", as_of="2026-11-30", off_session=True)
+    facts["off_session_reasons"] = dict(facts.get("off_session_reasons") or {},
+                                        asx="late", nz50="late")
+    bad = {"international": "The ASX 200 and NZX 50 did not print for this session."}
+    assert [f.series for f in claims.verify(bad, facts)
+            if f.check == "closed_market"] == ["asx", "nz50"]
+    facts["off_session_reasons"]["nz50"] = "holiday"
+    ok = {"international": "New Zealand's NZX 50 was closed for a holiday."}
+    assert [f for f in claims.verify(ok, facts) if f.check == "closed_market"] == []

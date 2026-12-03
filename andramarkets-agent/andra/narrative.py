@@ -84,9 +84,12 @@ COVERAGE
 The note covers every major market, not only Wall Street. Sessions close in
 this order: Asia-Pacific, then Europe and the Middle East, then the Americas.
 Describe them in that order, and never write that a market reacted to a US
-move that happened after it closed. A row marked off_session did not print
-for this session (a holiday, or a print not yet published): say so, and do
-not describe its change as today's move.
+move that happened after it closed. A row marked off_session has no print
+for this session, and off_session_reasons says why. Only "holiday" means the
+market was shut: then say it was closed. Any other reason means it traded and
+its close was not yet available: give its last figure with that figure's
+date, never write that it did not trade or did not print, and do not describe
+its change as today's move.
 
 CLAIMS
 After you write, every sentence is checked against the fact pack, and the
@@ -144,7 +147,7 @@ prior figure where one is given. One per line.
 Two paragraphs: the global relay. How Asia-Pacific closed, what Europe did
 with it, and what New York added. Use global_equities: each region's average
 move, its advancers and decliners, its best and worst index. Name any market
-that was closed. Say how closely the S&P 500 has tracked the other regions
+in not_counted, as COVERAGE says. Say how closely the S&P 500 has tracked the other regions
 (spx_correlation_60d) when it explains the day. Where the currency changed
 the result for a dollar investor, say so from usd_returns (chg_usd against
 chg_local).

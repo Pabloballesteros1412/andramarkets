@@ -284,6 +284,14 @@ _CONTINUES = re.compile(
     r"\b(?:keeps?|kept|still|continue[sd]?(?: to)?)\s+"
     r"(?:(?P<down>selling(?: off)?|falling|sliding|declining|losing|dropping)|"
     r"(?P<up>rising|climbing|rallying|gaining|advancing))\b", re.I)
+# A run with no count: "continuing a run of strength", "extending its winning
+# streak". The 2 December 2026 note said it of the KOSPI, which has no
+# streak data in the pack.
+_RUN_ON = re.compile(
+    r"\b(?:extend\w*|continu\w*|prolong\w*)\s+(?:its|their|a|the)\s+"
+    r"(?:(?P<up>winning|rising)\s+|(?P<down>losing|falling)\s+)?(?:streak|run)"
+    r"(?:\s+of\s+(?:(?P<up2>strength|gains)|(?P<down2>weakness|losses|declines)))?\b",
+    re.I)
 _SNAPPED = re.compile(r"\b(?:snapp?ed|broke|ended|halted)\b[^.;]{0,50}?\b(?:streak|run)\b", re.I)
 _PRIOR_RUN = re.compile(r"\b(?:prior|previous|preceding|preceded|followed|before|"
                         r"earlier|snapp?ed|snapping|broke|breaking|ended|ending|"
@@ -368,6 +376,20 @@ def streaks(section, sentence, facts, ctx) -> list[Failure]:
         elif tech[key]["streak_sessions"] * said < 2:
             run = tech[key]["streak_sessions"]
             fail(key, f"\"{m.group(0)}\" needs at least two sessions the same way; "
+                 f"{name(key)} has streak_sessions = {run:+d}.",
+                 f"streak_sessions = {run:+d}", m.group(0))
+    for m in _RUN_ON.finditer(sentence):
+        key = _subject(sentence, m.start(), ctx["earlier"])
+        if key is None:
+            continue
+        said = 1 if m["up"] or m["up2"] else -1 if m["down"] or m["down2"] else 0
+        run = (tech.get(key) or {}).get("streak_sessions")
+        if run is None:
+            fail(key, f"The pack has no streak_sessions for {name(key)}: "
+                 f"\"{m.group(0)}\" cannot be stated.", "no streak claim", m.group(0))
+        elif abs(run) < 2 or (said and said * run < 0):
+            fail(key, f"\"{m.group(0)}\" needs a run of at least two sessions"
+                 f"{' up' if said > 0 else ' down' if said < 0 else ''}; "
                  f"{name(key)} has streak_sessions = {run:+d}.",
                  f"streak_sessions = {run:+d}", m.group(0))
     for m in _SNAPPED.finditer(sentence):
@@ -849,7 +871,8 @@ def bond_dates(section, paragraph, facts, ctx) -> list[Failure]:
 
 # ------------------------------------------------------------ closed markets
 _CLOSED = re.compile(r"^(?:'s)?(?:\s+\w+){0,3}?\s+(?:did not trade|was closed|were closed|"
-                     r"closed for (?:a|the) holiday|did not open)\b", re.I)
+                     r"closed for (?:a|the) holiday|did not open|did not print|"
+                     r"had no (?:print|session)|did not report)\b", re.I)
 
 
 def closed_markets(section, sentence, facts, ctx) -> list[Failure]:

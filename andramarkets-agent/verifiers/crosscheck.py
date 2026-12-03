@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
-from andra.analytics import FX_KEYS, _META
+from andra.analytics import FOUR_DECIMALS, _META
 
 from .common import CROSS_SOURCE, Failure, row_date, rows_by_key
 
@@ -159,7 +159,7 @@ def coherence(facts: dict) -> list[Failure]:
         if ins is not None and ins.unit == "pct":
             want, tol, unit = (last - prev) * 100, 1.1, "bp"   # yields to 2 decimals
         else:
-            step = 10.0 ** -(4 if key in FX_KEYS else 2)
+            step = 10.0 ** -(4 if key in FOUR_DECIMALS else 2)
             want, unit = (last / prev - 1) * 100, "%"
             tol = 0.011 + 100 * step / abs(prev)
         if abs(chg - want) > tol:
