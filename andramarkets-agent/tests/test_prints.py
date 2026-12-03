@@ -30,7 +30,7 @@ def test_empty_close_filled_from_metadata(monkeypatch):
     fake_yfinance(monkeypatch, {"2026-10-20": 64075.42, "2026-10-21": np.nan},
                   {"regularMarketPrice": 64621.24, "exchangeTimezoneName": "Asia/Tokyo",
                    "regularMarketTime": int(CLOSED.timestamp())})
-    s, stamp = data._yahoo_one(NKY, dt.date(2026, 9, 1), dt.date(2026, 10, 21))
+    s, stamp, _ = data._yahoo_one(NKY, dt.date(2026, 9, 1), dt.date(2026, 10, 21))
     assert s.loc["2026-10-21"] == 64621.24
     assert stamp == "2026-10-21T15:45:03+09:00"
 
@@ -40,7 +40,7 @@ def test_metadata_after_the_session_is_ignored(monkeypatch):
     fake_yfinance(monkeypatch, {"2026-10-19": 64916.70, "2026-10-20": 64075.42},
                   {"regularMarketPrice": 64621.24, "exchangeTimezoneName": "Asia/Tokyo",
                    "regularMarketTime": int(CLOSED.timestamp())})
-    s, stamp = data._yahoo_one(NKY, dt.date(2026, 9, 1), dt.date(2026, 10, 20))
+    s, stamp, _ = data._yahoo_one(NKY, dt.date(2026, 9, 1), dt.date(2026, 10, 20))
     assert s.index[-1] == pd.Timestamp("2026-10-20")
     assert s.iloc[-1] == 64075.42
     assert stamp is None
@@ -83,7 +83,7 @@ ROLLED = {
 
 def test_roll_day_change_is_on_one_contract(monkeypatch):
     fake_futures(monkeypatch, ROLLED, EVENING)
-    s, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
     assert s.loc["2026-12-01"] == 92.18
     assert round(100 * (s.iloc[-1] / s.iloc[-2] - 1), 2) == 0.90
     assert s.loc["2026-11-30"] == 95.66
@@ -92,7 +92,7 @@ def test_roll_day_change_is_on_one_contract(monkeypatch):
 def test_no_roll_leaves_the_closes_alone(monkeypatch):
     same = dict(ROLLED, **{"BZ=F": ROLLED["BZG27.NYM"]})
     fake_futures(monkeypatch, same, EVENING)
-    s, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
     assert s.loc["2026-12-01"] == 94.79
 
 
@@ -100,13 +100,13 @@ def test_a_past_session_is_judged_on_its_own_closes(monkeypatch):
     # Reporting on 1 December: BZ=F had gone from January to February.
     day = {k: {d: c for d, c in v.items() if d < "2026-12-02"} for k, v in ROLLED.items()}
     fake_futures(monkeypatch, day, EVENING)
-    s, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 1))
+    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 1))
     assert s.loc["2026-11-30"] == 90.44
 
 
 def test_no_contract_found_leaves_the_closes_alone(monkeypatch):
     fake_futures(monkeypatch, {"BZ=F": ROLLED["BZ=F"]}, EVENING)
-    s, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
     assert s.loc["2026-12-01"] == 94.79
 
 
@@ -150,25 +150,25 @@ def test_an_emptied_bar_is_read_from_the_last_hourly_bar(monkeypatch):
     fake_hourly(monkeypatch, {"2026-12-01": 59621.58, "2026-12-02": np.nan},
                 {"2026-12-02 22:00": 59300.0, "2026-12-02 23:00": 59405.79,
                  "2026-12-03 00:00": 59184.92}, "UTC")
-    s, _ = data._yahoo_one(BTC, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    s, _, _ = data._yahoo_one(BTC, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
     assert s.loc["2026-12-02"] == 59405.79
     fake_hourly(monkeypatch, {"2026-12-01": 8998.2, "2026-12-02": np.nan},
                 {"2026-12-02 15:00": 9060.0, "2026-12-02 16:00": 9066.1},
                 "Australia/Sydney")
-    s, _ = data._yahoo_one(ASX, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    s, _, _ = data._yahoo_one(ASX, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
     assert s.loc["2026-12-02"] == 9066.1
 
 
 def test_a_market_whose_hourly_bars_miss_the_close_is_left_empty(monkeypatch):
     fake_hourly(monkeypatch, {"2026-12-01": 14067.2, "2026-12-02": np.nan},
                 {"2026-12-02 16:00": 13911.99}, "Pacific/Auckland")
-    s, _ = data._yahoo_one(NZ50, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    s, _, _ = data._yahoo_one(NZ50, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
     assert pd.isna(s.loc["2026-12-02"])
 
 
 def test_a_day_with_no_hourly_bars_stays_empty(monkeypatch):
     fake_hourly(monkeypatch, {"2026-12-01": 8998.2}, {}, "Australia/Sydney")
-    s, _ = data._yahoo_one(ASX, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    s, _, _ = data._yahoo_one(ASX, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
     assert s.index[-1] == pd.Timestamp("2026-12-01")
 
 
@@ -246,5 +246,5 @@ def test_a_tick_between_two_reads_still_finds_the_contract(monkeypatch):
     # The March contract read a moment after BZ=F, one tick on.
     moved = dict(ROLLED, **{"BZH27.NYM": dict(ROLLED["BZH27.NYM"], **{"2026-12-02": 93.04})})
     fake_futures(monkeypatch, moved, EVENING)
-    s, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
     assert s.loc["2026-12-01"] == 92.18

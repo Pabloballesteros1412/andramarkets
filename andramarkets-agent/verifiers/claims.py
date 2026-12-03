@@ -19,6 +19,9 @@ compares it with the pack:
     weekday_dates    a date given with the wrong day of the week
     ahead_of         an index "ahead of" one that rose more
     suspect          a series marked suspect is not quoted
+    interpretation   a cause, a support, a rotation or a change of regime
+                     written as fact and not as the desk's reading (a
+                     warning: it is rewritten, it never holds the note)
 
 A claim is flagged only when its subject and its figure can be identified in
 the pack. A sentence that cannot be resolved is left alone: a false alarm
@@ -34,7 +37,7 @@ from andra.analytics import INDEX_FX
 from andra.narrative import _NAMES, _TERMS
 from andra.universe import BLOCKS
 
-from .common import (CLAIMS, EQUITY_BLOCKS, Failure, off_session, row_date,
+from .common import (CLAIMS, EQUITY_BLOCKS, Failure, not_of_session, of_session, row_date,
                      rows_by_key, session_date)
 from .freshness import SOVEREIGN_BY_NAME
 
@@ -198,10 +201,10 @@ def currency_moves(facts: dict) -> dict[str, float]:
         if fx and r.get("ccy_chg") is not None:
             out[fx[0]] = r["ccy_chg"]
     for r in (facts.get("fx_analysis") or {}).get("pairs") or []:
-        if r.get("ccy_vs_usd") and r["ccy_vs_usd"].get("d1") is not None and not r.get("off_session"):
+        if r.get("ccy_vs_usd") and r["ccy_vs_usd"].get("d1") is not None and of_session(r, facts):
             out[r["key"]] = r["ccy_vs_usd"]["d1"]
     for r in facts.get("fx") or []:
-        if r.get("chg") is None or r.get("off_session") or "/" not in r.get("name", ""):
+        if r.get("chg") is None or not of_session(r, facts) or "/" not in r.get("name", ""):
             continue
         usd_base = r["name"].startswith("USD/")
         out[r["key"]] = (100 / (1 + r["chg"] / 100) - 100) if usd_base else r["chg"]
@@ -437,7 +440,7 @@ _TECH_FIELDS = ("vs_ma50_pct", "vs_ma200_pct", "from_high52_pct", "from_low52_pc
 
 def _equity_rows(facts: dict, blocks=EQUITY_BLOCKS) -> dict[str, dict]:
     return {r["key"]: r for b in blocks for r in facts.get(b) or []
-            if r.get("chg") is not None and not r.get("off_session")}
+            if r.get("chg") is not None and of_session(r, facts)}
 
 
 def _ordinal(n: int) -> str:
@@ -621,7 +624,9 @@ _AT_EXTREME = re.compile(
     r"touched|pushed to)\s+(?:a |an |its |another |their )?(?:fresh |new )?"
     r"(?:52-week|one-year|1-year|12-month)\s+(?P<side>high|low)s?\b"
     r"|\ba (?:fresh|new) (?:52-week|one-year|1-year|12-month)\s+(?P<side2>high|low)\b", re.I)
-EXTREME_TOL = 0.5      # percent from the 52-week high or low, as fresh_extremes
+# An instrument is at its 52-week high or low only when its close is that
+# close: no distance is allowed (it was 0.5% until 2 December 2026).
+EXTREME_TOL = 0.0
 # "Gold rose even as the dollar closed at a 52-week high": the dollar on its
 # own is the dollar index, not the instrument named before it.
 _THE_DOLLAR = re.compile(r"\b(?:the|US) dollar\b(?! index)", re.I)
@@ -654,8 +659,11 @@ def membership(section, sentence, facts, ctx) -> list[Failure]:
         dist = t.get("from_high52_pct" if side == "high" else "from_low52_pct")
 
         def there(k):
-            d = (ctx["tech"].get(k) or {}).get(
-                "from_high52_pct" if side == "high" else "from_low52_pct")
+            f = "from_high52_pct" if side == "high" else "from_low52_pct"
+            # The unrounded distance where the pack has it: -0.004% shows as
+            # 0.00 and is not the high.
+            d = (((facts.get("calc") or {}).get("technicals") or {}).get(k)
+                 or ctx["tech"].get(k) or {}).get(f)
             return (ctx["rows"].get(k, {}).get("name") in (highs if side == "high" else lows)
                     or (d is not None and abs(d) <= EXTREME_TOL))
 
@@ -1055,16 +1063,65 @@ def ahead_of(section, sentence, facts, ctx) -> list[Failure]:
     return out
 
 
+# ------------------------------------------------------ fact or reading
+# The pack holds what happened, not why. A sentence that gives a cause, calls
+# a level support or resistance, or names a rotation or a change of regime is
+# the desk's reading, and has to say so.
+_READING = (
+    ("a cause", re.compile(
+        r"\bbecause\b|\bdue to\b|\bowing to\b|\bdriven by\b|\bon the back of\b|"
+        r"\bthanks to\b|\bin response to\b|\breact(?:ed|ing|s)? to\b|"
+        r"\bas (?:investors|traders|buyers|sellers|markets|the market)\b|"
+        r"\b(?:helped|hurt|lifted|boosted|pressured|fuell?ed|sparked|triggered|"
+        r"prompted|caused|spurred|dragged down|weighed down) by\b|"
+        r"\bthe (?:reason|driver|catalyst) (?:was|is|behind)\b", re.I)),
+    ("support or resistance", re.compile(
+        r"\b(?:found|finds|finding|held|holds|holding|tested|tests|testing|lost|"
+        r"broke|breaks|breaking|acts? as|acted as|acting as|is|as|key|first|next|"
+        r"major|strong|technical) (?:support|resistance)\b|"
+        r"\b(?:support|resistance) (?:at|near|around|level|zone|line|sits|lies|"
+        r"comes in|held|gave way)\b", re.I)),
+    ("a rotation", re.compile(r"\brotat(?:ion|ions|ed|ing|es?)\b", re.I)),
+    ("a change of regime", re.compile(
+        r"\bregime\b|\bturning point\b|\binflection\b|"
+        r"\btrend (?:change|reversal|has turned|is broken|broke)\b|"
+        r"\b(?:structural|secular) (?:shift|change|break)\b|"
+        r"\bshift in (?:leadership|trend)\b|\bleadership (?:has )?(?:changed|shifted)\b",
+        re.I)),
+)
+_AS_READING = re.compile(
+    r"\bwe (?:read|see|take|think|interpret|view|judge|would read|are reading)\b|"
+    r"\b(?:in|on) our (?:reading|read|view)\b|\bour (?:reading|read) (?:is|of)\b|"
+    r"\b(?:reads|looks) to us\b|\bto our eye\b|\bread(?:s|ing)? (?:as|is)\b|"
+    r"\b(?:desk|reasonable|our) read\b", re.I)
+
+
+def interpretation(section, sentence, facts, ctx) -> list[Failure]:
+    if section == "headline" or _AS_READING.search(sentence):
+        return []
+    for what, rx in _READING:
+        m = rx.search(sentence)
+        if m:
+            return [Failure(
+                CLAIMS, "interpretation",
+                f"The sentence states {what} as fact. The fact pack holds what "
+                f"moved, not why: write it as the desk's reading.",
+                section, sentence,
+                expected='marked as a reading: "we read this as", "in our reading", "we see"',
+                found=m.group(0), severity="warn")]
+    return []
+
+
 # --------------------------------------------------------------------- run
 SENTENCE_CHECKS = (fx_direction, direction, streaks, rankings, membership,
                    dollar_terms, correlations, spreads, closed_markets, calendar,
-                   weekday_dates, ahead_of, suspect)
+                   weekday_dates, ahead_of, suspect, interpretation)
 
 
 def context(facts: dict) -> dict:
     rows = rows_by_key(facts)
     session = session_date(facts)
-    stale = off_session(facts)
+    stale = not_of_session(facts)
     days = {session} | {dt.date.fromisoformat(e["date"]) for e in facts.get("calendar") or []
                         if e.get("date")}
     days |= {dt.date.fromisoformat(row_date(rows[k])) for k in stale

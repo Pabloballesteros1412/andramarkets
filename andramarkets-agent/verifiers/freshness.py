@@ -10,6 +10,13 @@ Three rules:
   3. Each series without a print is explained from its market's calendar:
      a holiday, a source that publishes the next day, or a print that should
      have been there. Only the last is a failure, and only for a key series.
+  4. Every derived figure (technicals, dollar returns, factor spreads,
+     regional averages, the FX analysis's pairs) carries as_of, not after the
+     session and not other than the dates of its inputs.
+
+stamp_status gives every row the two things off_session used to mix: whether
+its market held a session (market_status) and whether the session's figure is
+there (data_status).
 """
 from __future__ import annotations
 
@@ -19,7 +26,8 @@ import re
 
 from andra.universe import BLOCKS, all_instruments
 
-from .common import FRESHNESS, Failure, off_session, row_date, rows_by_key, session_date
+from .common import (FRESHNESS, ROW_BLOCKS, Failure, not_of_session, row_date,
+                     rows_by_key, session_date)
 
 log = logging.getLogger("andra.verify")
 
@@ -91,9 +99,100 @@ def explain(key: str, day: dt.date, now: dt.datetime | None = None) -> str:
     return "late" if traded else "unknown"
 
 
+def market_status(key: str, day: dt.date) -> str | None:
+    """open (the market held a session that day), holiday (a weekday of its
+    own on which it did not) or closed (a day it never trades). None when
+    its calendar is not known."""
+    traded, _ = market_session(key, day)
+    if traded is None:
+        return None
+    if traded:
+        return "open"
+    try:
+        import pandas_market_calendars as mcal
+        week = mcal.get_calendar(market_calendar(key)).weekmask
+    except Exception:  # noqa: BLE001
+        week = "Mon Tue Wed Thu Fri"
+    return "holiday" if day.strftime("%a") in week else "closed"
+
+
+_DATA_STATUS = {"holiday": "available", "not_yet_published": "pending",
+                "not_closed_yet": "pending", "late": "late", "unknown": "late"}
+
+
+def status_of(key: str, date: str | None, day: dt.date,
+              now: dt.datetime | None = None) -> tuple[str | None, str]:
+    """(market_status, data_status) of a series whose last print is dated
+    `date`, for the session `day`. A print of the session is available and
+    its market was open. Otherwise the market's calendar says whether there
+    was a session, and data_status whether a figure is owed: pending (its
+    source publishes later, or the market had not closed), late (it should be
+    there), missing (no print at all). After a holiday the last close is the
+    latest there is: available, with its own as_of."""
+    if date == day.isoformat():
+        return "open", "available"
+    market = market_status(key, day)
+    if date is None:
+        return market, "missing"
+    return market, _DATA_STATUS[explain(key, day, now)]
+
+
+def stamp_status(facts: dict, now: dt.datetime | None = None) -> None:
+    """market_status and data_status on every dated row of the pack, and
+    off_session narrowed to what it says: the market held no session. A
+    pending or late figure is no longer off_session. In the root:
+    series_off_session (markets without a session), series_pending,
+    series_late and series_status (every series not available for the
+    session, with both statuses)."""
+    day = session_date(facts)
+    seen: dict[str, tuple] = {}
+
+    def stamp(o: dict, key: str):
+        market, data = status_of(key, row_date(o), day, now)
+        o["market_status"], o["data_status"] = market, data
+        if "off_session" in o:
+            o["off_session"] = market in ("holiday", "closed")
+        seen.setdefault(key, (market, data))
+
+    def walk(o):
+        if isinstance(o, dict):
+            if isinstance(o.get("key"), str) and o["key"] in _META and row_date(o):
+                stamp(o, o["key"])
+            for k, v in o.items():
+                if k in ("calc", "methodology", "calendar", "inputs"):
+                    continue
+                if (isinstance(v, dict) and k in _META and "key" not in v
+                        and v.get("as_of")):
+                    stamp(v, k)          # fx_analysis.us_rates.ust2y
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    rows = rows_by_key(facts)            # read before the flags change
+    for b in ROW_BLOCKS:
+        walk(facts.get(b))
+    main = dict(seen)
+    walk({k: v for k, v in facts.items() if k not in ROW_BLOCKS})
+    for k in facts.get("series_without_print") or []:
+        main[k] = status_of(k, None, day, now)
+    facts["series_off_session"] = sorted(
+        k for k in rows if k in main and main[k][0] in ("holiday", "closed"))
+    facts["series_pending"] = sorted(k for k in rows if k in main and main[k][1] == "pending")
+    facts["series_late"] = sorted(k for k in rows if k in main and main[k][1] == "late")
+    facts["series_status"] = {
+        k: {"market_status": m, "data_status": d} for k, (m, d) in sorted(main.items())
+        if d != "available" or m != "open"}
+    fxa = facts.get("fx_analysis")
+    if isinstance(fxa, dict) and fxa.get("pairs"):
+        fxa["pairs_off_session"] = [p["key"] for p in fxa["pairs"] if p.get("off_session")]
+        fxa["pairs_pending"] = [p["key"] for p in fxa["pairs"]
+                                if p.get("data_status") in ("pending", "late")]
+
+
 def off_session_reasons(facts: dict, now: dt.datetime | None = None) -> dict[str, str]:
     day = session_date(facts)
-    return {k: explain(k, day, now) for k in sorted(off_session(facts))}
+    return {k: explain(k, day, now) for k in sorted(not_of_session(facts))}
 
 
 def _future_dates(o, session: str, path: str = ""):
@@ -117,7 +216,7 @@ def _future_dates(o, session: str, path: str = ""):
 
 def verify(facts: dict, now: dt.datetime | None = None) -> list[Failure]:
     session = facts["date"]
-    rows, stale = rows_by_key(facts), off_session(facts)
+    rows, stale = rows_by_key(facts), not_of_session(facts)
     day_of = lambda k: row_date(rows[k]) if k in rows else None   # noqa: E731
     out: list[Failure] = []
 
@@ -189,6 +288,45 @@ def verify(facts: dict, now: dt.datetime | None = None) -> list[Failure]:
             fail("stale_in_day_change", f"fx_analysis.us_rates.{k}.d1_bp is the change "
                  f"of {day_of(k)} and carries no as_of.", f"fx_analysis.us_rates.{k}",
                  expected=f"as_of = {day_of(k)}", found=str(v["d1_bp"]), series=k)
+
+    # 4. Derived figures are dated, and by their inputs.
+    derived = [("technicals", r) for r in facts.get("technicals") or []]
+    derived += [("usd_returns", r) for r in facts.get("usd_returns") or []]
+    derived += [("factor_spreads", r) for r in facts.get("factor_spreads") or []]
+    derived += [("global_equities.regions", r)
+                for r in (facts.get("global_equities") or {}).get("regions") or []
+                if r.get("indices")]
+    derived += [("fx_analysis.pairs", r)
+                for r in (facts.get("fx_analysis") or {}).get("pairs") or []]
+    calc = facts.get("calc") or {}
+    fx_calc = (facts.get("fx_analysis") or {}).get("calc")
+    for block, r in derived:
+        tag = r.get("key") or r.get("name") or r.get("region")
+        where, key = f"{block}[{tag}]", r.get("key") or ""
+        as_of = r.get("as_of")
+        if not as_of:
+            # A section with no unrounded copy was written before derived
+            # figures were dated (3 December 2026) and is replayed as it was.
+            old = not (fx_calc if block == "fx_analysis.pairs" else calc.get(block.split(".")[0]))
+            fail("derived_dated", f"{where} carries no as_of.", where,
+                 expected="as_of: the date of its oldest input", found="none", series=key,
+                 severity="info" if old else "error")
+            continue
+        own = day_of(key) if block in ("technicals", "fx_analysis.pairs") and key in rows else None
+        if own and own != as_of:
+            fail("derived_dated", f"{where} is dated {as_of} and its instrument's "
+                 f"row {own}.", where, expected=own, found=as_of, series=key)
+        dates = [i.get("as_of") for i in r.get("inputs") or [] if i.get("as_of")]
+        dates += [c["as_of"] for c in r.get("constituents") or [] if c.get("counted")]
+        if block != "fx_analysis.pairs" and dates and min(dates) != as_of:
+            fail("derived_dated", f"{where} is dated {as_of} and its oldest input "
+                 f"{min(dates)}.", where, expected=min(dates), found=as_of, series=key)
+        for i in r.get("inputs") or []:
+            if i.get("key") in rows and day_of(i["key"]) != i.get("as_of"):
+                fail("derived_dated", f"{where} gives {i['key']} as of {i.get('as_of')}; "
+                     f"its row is dated {day_of(i['key'])}.", where,
+                     expected=str(day_of(i["key"])), found=str(i.get("as_of")),
+                     series=i["key"])
 
     # 3. Was the print expected? From each market's own calendar.
     for k, why in off_session_reasons(facts, now).items():

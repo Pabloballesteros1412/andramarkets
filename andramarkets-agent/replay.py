@@ -60,15 +60,17 @@ ROW_BLOCKS = ("us_equity", "sectors", "factors", "europe", "apac", "americas", "
 # Read from price history, which the archive does not keep: in archive mode
 # these are the archived values, not recomputed.
 CARRIED = ("risk_barometer", "breadth", "movers", "extremes",
-           "spx_correlation_60d", "central_banks", "technicals", "usd_returns",
-           "factor_spreads")
+           "spx_correlation_60d", "spx_correlation_window", "central_banks",
+           "technicals", "usd_returns", "factor_spreads")
 # Sections added to the fact pack on 30 Nov 2026 (global coverage). An
 # archive written before then replays without them, as it gains no FX
 # section it never had.
 ADDED = ("emea", "global_equities", "spx_correlation_60d", "global_sovereigns",
          "sovereign_spreads", "central_banks",
          # and on 1 Dec 2026: levels, dollar returns, factors, the calendar.
-         "technicals", "usd_returns", "factors", "factor_spreads", "calendar")
+         "technicals", "usd_returns", "factors", "factor_spreads", "calendar",
+         # and on 3 Dec 2026: the dates the correlation is measured over.
+         "spx_correlation_window")
 
 
 # ------------------------------------------------------------------ fetching
@@ -135,13 +137,17 @@ def archived_frame(facts: dict):
     previous close (from the session change) and the close itself, on its own
     print date. snapshot() then recomputes the same session and YTD changes.
     Nothing is estimated; whatever the archive does not hold stays missing.
+    An archive that carries the unrounded figures (calc, from 3 December
+    2026) is rebuilt from those, not from the rounded ones shown.
     """
     from andra.data import MarketFrame, snapshot
     from andra.universe import all_instruments
 
     meta = {i.key: i for i in all_instruments()}
     target = pd.Timestamp(facts["date"])
-    rows = [r for b in ROW_BLOCKS for r in facts.get(b, [])]
+    calc = facts.get("calc") or {}
+    exact = lambda b, r: {**r, **(calc.get(b) or {}).get(r.get("key"), {})}   # noqa: E731
+    rows = [exact(b, r) for b in ROW_BLOCKS for r in facts.get(b, [])]
     mv = facts.get("movers", {})
     rows += mv.get("leaders", []) + mv.get("laggards", [])
 
@@ -171,22 +177,45 @@ def archived_frame(facts: dict):
 
     raw = pd.DataFrame(cols).sort_index()
     times = {r["key"]: r.get("time") for r in rows if r.get("key") in cols and r.get("time")}
-    snap = snapshot(raw, times)
+    retrieved = {r["key"]: r["retrieved_at"] for r in rows
+                 if r.get("key") in cols and r.get("retrieved_at")}
+    contracts = {r["key"]: {"symbol": r["contract"], "last": r.get("contract_last"),
+                            "prev": r.get("contract_prev")}
+                 for r in rows if r.get("key") in cols and r.get("contract")}
+    snap = snapshot(raw, times, retrieved, contracts)
     return MarketFrame(px=raw.ffill(), snap=snap, asof=target.date(),
                        missing=list(facts.get("series_without_print", [])),
                        stale=list(facts.get("series_not_yet_published", [])))
 
 
 def carry_over(new: dict, old: dict) -> list[str]:
-    """Put the archived history-based sections into a rebuilt fact pack."""
+    """Put the archived history-based sections into a rebuilt fact pack,
+    with their unrounded figures (calc) when the archive has them. Each
+    row's 52-week range is history too: the archived one, or none."""
     done = []
+    calc, old_calc = new.get("calc") or {}, old.get("calc") or {}
     for k in CARRIED:
         if k in old:
             new[k] = old[k]
             done.append(k)
+            calc.pop(k, None)
+            if k in old_calc:
+                calc[k] = old_calc[k]
     for k in ADDED:
         if k not in old:
             new.pop(k, None)
+            calc.pop(k, None)
+    for b in ROW_BLOCKS:
+        was = {r.get("key"): r for r in old.get(b) or []}
+        for r in new.get(b) or []:
+            for f in ("high52", "low52"):
+                r.pop(f, None)
+                (calc.get(b) or {}).get(r["key"], {}).pop(f, None)
+                if was.get(r["key"], {}).get(f) is not None:
+                    r[f] = was[r["key"]][f]
+                    exact = ((old_calc.get(b) or {}).get(r["key"]) or {}).get(f)
+                    if exact is not None:
+                        calc[b][r["key"]][f] = exact
     return done
 
 
@@ -226,8 +255,14 @@ def compare(old_facts: dict, new_facts: dict, tol: float = 0.0015) -> list[tuple
     out = []
     for k in sorted(set(a) | set(b)):
         x, y = a.get(k), b.get(k)
-        # prev was added to the rows after the first archives were written.
-        if x is None and k.endswith(".prev"):
+        # prev was added to the rows after the first archives were written;
+        # the unrounded copy, the contract's closes and the count of sessions
+        # in each window on 3 December 2026.
+        if x is None and k.endswith((".prev", ".sessions", ".contract_last",
+                                     ".contract_prev")):
+            continue
+        # calc repeats the figures above unrounded: one listing is enough.
+        if k.startswith(("calc.", "methodology.")) or ".calc." in k:
             continue
         # A slope or spread rebuilt from yields stored to 0.01 (1bp a leg)
         # can sit up to 1bp from the one computed before they were rounded.

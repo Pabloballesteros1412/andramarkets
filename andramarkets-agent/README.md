@@ -278,3 +278,60 @@ run.
 Every manifest carries a `verification` block: the result of each verifier
 (passed, failed, suspect, unavailable), the number of rewrites and the
 seconds it added.
+
+### What the fact pack says about itself
+
+`facts_YYYYMMDD.json` is meant to be audited without the code. Fields are
+only ever added to it, never renamed or removed.
+
+- **Precision.** Every figure is computed from unrounded values and rounded
+  once, for display: prices to 2 decimals, currency pairs (and XRP) to 4,
+  percentages to 2, basis points to 1. `calc` holds the unrounded value of
+  every computed figure at the same path, with rows by key or name
+  (`calc.us_equity.spx.chg`, `calc.curve.2s10s.bp`). The consistency check
+  fails when a displayed figure is not its `calc` value rounded by the rule.
+  The model never sees `calc`.
+- **Dates.** Every derived figure carries `as_of` and, where it has them, the
+  `inputs` it was computed from with their own dates: `technicals` (plus
+  `window`, the first and last date of each moving average and of the 52-week
+  range), `usd_returns`, `factor_spreads`, each region of `global_equities`
+  (`constituents`, with which indices were counted), `spx_correlation_window`
+  and the pairs of `fx_analysis`.
+- **Timestamps.** `retrieved_at` on each row is the UTC time its source
+  answered; `export_at` at the root the UTC time the file was written.
+  `time` stays the exchange's own timestamp of the print.
+- **Two statuses.** `market_status` says whether the row's market held a
+  session on the date reported on (`open`, `holiday`, `closed`); `data_status`
+  whether the session's figure is there (`available`, `pending`, `late`,
+  `missing`). `off_session` is true only when the market held no session; a
+  figure its source publishes later is `pending`, never off session.
+  `series_pending`, `series_late` and `series_status` list them at the root.
+- **Methodology.** `methodology` at the root gives the rounding rule, the
+  moving averages (window, closes used, session's close included), the
+  futures contract and roll rule, the regional averages (simple mean, with
+  constituents), the spreads (100 x (UST - local)) and the status values.
+- **Crude.** WTI and Brent are read twice: the continuous series, and the
+  delivery month it is quoted on by its own symbol (`contract`,
+  `contract_last`, `contract_prev` on the row). More than 0.5% between the
+  two closes, or 0.5 points between the two session changes, marks the series
+  suspect and holds the note; so does a crude row with no contract to compare
+  with. Both readings come from Yahoo Finance, so this catches a roll or a
+  bad bar, not Yahoo being wrong on both symbols; the ETF (USO, BNO) stays as
+  a third control.
+- **Extremes.** An instrument is in `extremes` only when its close of the
+  session equals its 52-week high or low (`last == high52`, unrounded, both
+  on the row). `technicals` quotes the same close as the row.
+- **Calendar.** Each event carries `timezone` (America/New_York), `time_utc`,
+  `official_source` and `verified`. US and euro area releases are checked
+  against the body's own schedule (BEA, Federal Reserve, BLS, Eurostat, ECB):
+  a wrong date or time is corrected (`corrected_from`), an event the schedule
+  does not have is removed and listed in `calendar_removed`, and an event
+  whose schedule could not be read, or of any other body, stays as
+  `"unchecked"`. The manifest's `calendar` block counts them.
+- **Fact and reading.** The note marks a cause, a support or resistance, a
+  rotation or a change of regime as the desk's reading ("we read this as",
+  "in our reading", "we see"). A sentence that states one as fact is sent
+  back with the other claim failures; if it is still there after the two
+  rewrites the note goes out and the sentence is listed under
+  `verification.warnings` in the manifest and in the email. Headlines are
+  not checked.

@@ -30,7 +30,7 @@ class Failure:
     expected: str = ""       # what the fact pack says
     found: str = ""          # what was written or stored
     series: str = ""         # instrument key, when one is involved
-    severity: str = "error"  # error | suspect | info
+    severity: str = "error"  # error | suspect | warn | info
 
     @property
     def key_series(self) -> bool:
@@ -54,10 +54,18 @@ def row_date(r: dict) -> str | None:
     return r.get("as_of") or r.get("date")
 
 
-def off_session(facts: dict) -> set[str]:
-    """Keys whose print is not from the session reported on."""
+def of_session(r: dict, facts: dict) -> bool:
+    """True when the row's print is the session's own."""
+    return not r.get("off_session") and (row_date(r) or facts.get("date")) == facts.get("date")
+
+
+def not_of_session(facts: dict) -> set[str]:
+    """Keys whose print is not from the session reported on, whatever the
+    reason: a market without a session, or a figure pending or late. (A row's
+    off_session flag now says only the first; its data_status the rest.)"""
     out = set(facts.get("series_off_session") or []) | set(
-        facts.get("series_not_yet_published") or [])
+        facts.get("series_not_yet_published") or []) | set(
+        facts.get("series_pending") or []) | set(facts.get("series_late") or [])
     out |= {k for k, r in rows_by_key(facts).items()
             if r.get("off_session") or (row_date(r) and row_date(r) != facts.get("date"))}
     return out
