@@ -147,7 +147,9 @@ prior figure where one is given. One per line.
 Two paragraphs: the global relay. How Asia-Pacific closed, what Europe did
 with it, and what New York added. Use global_equities: each region's average
 move, its advancers and decliners, its best and worst index. Name any market
-in not_counted, as COVERAGE says. Say how closely the S&P 500 has tracked the other regions
+in its closed list, worded as COVERAGE says: that list also holds markets
+that traded but whose close was not yet available. Say how closely the S&P
+500 has tracked the other regions
 (spx_correlation_60d) when it explains the day. Where the currency changed
 the result for a dollar investor, say so from usd_returns (chg_usd against
 chg_local).

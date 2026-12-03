@@ -168,10 +168,8 @@ def _move(r) -> dict:
 def global_equities(mf: MarketFrame) -> dict:
     """Region by region: how many indices rose and fell, the average move,
     and the best and worst index. Only indices that printed for the session
-    reported on count; the rest are listed in not_counted. That is a holiday
-    or a close not yet available (off_session_reasons says which): listed as
-    "closed", it made the 2 December 2026 note say the ASX 200 and the NZX 50
-    did not print on a day both traded."""
+    reported on count; the rest are listed as closed, which means a holiday
+    or a close not yet available (off_session_reasons says which)."""
     target = mf.asof.isoformat()
     regions, every = [], []
     for label, block in REGIONS:
@@ -179,8 +177,8 @@ def global_equities(mf: MarketFrame) -> dict:
         if d.empty:
             continue
         live = d[d["date"] == target]
-        not_counted = d[d["date"] != target]["name"].tolist()
-        row = {"region": label, "indices": int(len(live)), "not_counted": not_counted}
+        closed = d[d["date"] != target]["name"].tolist()
+        row = {"region": label, "indices": int(len(live)), "closed": closed}
         if not live.empty:
             row.update({
                 "advancers": int((live["chg"] > 0).sum()),
