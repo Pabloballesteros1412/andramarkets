@@ -251,6 +251,12 @@ def main(argv: list[str] | None = None) -> int:
         from verifiers.crosscheck import fetch_second_source
         second = fetch_second_source(date)
         log.info("Second source: %d of the key series read.", len(second))
+        from andra import settlements
+        t_s = time.monotonic()
+        got = settlements.fetch(date)
+        log.info("Exchange settlements: %s in %.1f s.",
+                 {k: v for k, v in (got or {}).items() if k[:2] in ("CL", "BZ") and k[2] in "FGH"},
+                 time.monotonic() - t_s)
     checked = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc))
     v_seconds = time.monotonic() - v0
     log.info("Fact verification: %s (%d finding(s)).", checked["status"],
