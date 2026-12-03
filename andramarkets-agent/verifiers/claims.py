@@ -523,11 +523,12 @@ def rankings(section, sentence, facts, ctx) -> list[Failure]:
             check_leaders([key], sentence[s:e] + " led")
 
     for m in _SUPER.finditer(sentence):
-        # "lagged the index by 0.4 points" compares two things, it ranks none.
+        # "lagged the index by 0.4 points" and "has lagged by 2.46%" compare
+        # two things, they rank none.
         # "the sharpest bounce in recent memory" ranks days, not instruments.
         # "its largest components" is about something else.
         after = sentence[m.end():]
-        if (re.match(r"lagged\s+(?:the|its|behind|a)\b", sentence[m.start():], re.I)
+        if (re.match(r"lagged\s+(?:the|its|behind|a|by)\b", sentence[m.start():], re.I)
                 or _OVER_TIME.search(after)
                 or ((m.group("wide") or m.group("tight"))
                     and not re.match(r"(?:\s+[\w-]+){0,2}?\s+" + _RANKED_NOUN, after, re.I))):
@@ -671,6 +672,17 @@ def membership(section, sentence, facts, ctx) -> list[Failure]:
         # at a 52-week low": the nearest name is not always the subject. The
         # claim stands if it is true of any instrument named before it.
         ok = any(there(k) for _, _, k in found if _ < m.start())
+        # "the 10-year TIPS yield, which closed at a 52-week high": a row
+        # with no alias, named as the extremes list names it. "The euro and
+        # sterling printed 52-week lows": a currency is read from its pair,
+        # and its low is the high of a pair quoted as USD/XXX.
+        at = highs if side == "high" else lows
+        other = lows if side == "high" else highs
+        ok = ok or any(n.lower() in sentence.lower() for n in at)
+        for c in _CCY.finditer(sentence[:m.start()]):
+            pair = _CCY_KEY[int(c.lastgroup[1:])]
+            ok = ok or (ctx["rows"].get(pair, {}).get("name")
+                        in (other if pair.startswith("usd") else at))
         if name and not ok:
             out.append(Failure(
                 CLAIMS, "extremes",

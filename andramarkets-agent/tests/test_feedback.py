@@ -328,6 +328,24 @@ def test_at_a_52_week_high_means_the_close_is_the_high(facts):
     assert not claims.membership("equities", said, facts, ctx)
 
 
+def test_an_extreme_is_read_from_the_instrument_it_is_said_of(facts):
+    """The check run of 3 December 2026 held a correct note on these three."""
+    ctx = claims.context(facts)
+    facts["extremes"] = {"highs": ["Dollar index", "10-year TIPS"],
+                         "lows": ["EUR/USD", "GBP/USD"]}
+    for said in (
+            "The dollar index closed at a 52-week high while the euro and sterling "
+            "both printed 52-week lows against it.",
+            "Gold rose with the 10-year TIPS yield, which closed at a 52-week high."):
+        assert not claims.membership("fx", said, facts, ctx), said
+    facts["extremes"]["lows"] = []
+    assert claims.membership("fx", "The dollar index rose and the euro printed "
+                                   "52-week lows against it.", facts, ctx)
+    said = ("The equal-weight S&P 500 gained 0.15% against the cap-weighted index's "
+            "0.06%, a spread that has lagged by 2.46% over the past month.")
+    assert not claims.rankings("equities", said, facts, ctx)
+
+
 # ------------------------------------------------- 9. reading, not fact
 @pytest.mark.parametrize("sentence, what", [
     ("Technology fell 0.84% because yields rose.", "a cause"),
