@@ -82,8 +82,12 @@ def figures(sentence: str) -> list[tuple[int, float]]:
 # How the note names an instrument. The longest alias wins, so "FTSE MIB" is
 # not read as the FTSE 100 and "S&P/TSX" is not read as the S&P 500.
 _ALIASES = {
-    "spx": ["S&P 500", "S&P"], "ndx": ["Nasdaq 100", "Nasdaq-100", "Nasdaq"],
-    "dji": ["Dow Jones Industrial", "Dow Jones", "Dow"], "rut": ["Russell 2000"],
+    "spx": ["S&P 500", "S&P"],
+    # "small caps extended their run while big tech broke its own": the note's
+    # shorthand for the Russell 2000 and the Nasdaq 100, not the index before.
+    "ndx": ["Nasdaq 100", "Nasdaq-100", "Nasdaq", "big tech"],
+    "dji": ["Dow Jones Industrial", "Dow Jones", "Dow"],
+    "rut": ["Russell 2000", "small caps"],
     "mid": ["S&P MidCap 400", "MidCap 400"], "nya": ["NYSE Composite"],
     "sx5e": ["EURO STOXX 50", "Euro Stoxx 50"],
     "stoxx600": ["STOXX Europe 600", "STOXX 600"],
@@ -280,7 +284,8 @@ _CONTINUES = re.compile(
     r"(?P<up>rising|climbing|rallying|gaining|advancing))\b", re.I)
 _SNAPPED = re.compile(r"\b(?:snapp?ed|broke|ended|halted)\b[^.;]{0,50}?\b(?:streak|run)\b", re.I)
 _PRIOR_RUN = re.compile(r"\b(?:prior|previous|preceding|preceded|followed|before|"
-                        r"earlier)\b", re.I)
+                        r"earlier|snapp?ed|snapping|broke|breaking|ended|ending|"
+                        r"halted|halting)\b", re.I)
 _GAIN = re.compile(r"\b(?:gains?|rises?|advances?|up|higher|winning|positive|rally|"
                    r"rallies|increases?)\b", re.I)
 _LOSS = re.compile(r"\b(?:declines?|falls?|loss(?:es)?|losing|down|lower|drops?|"

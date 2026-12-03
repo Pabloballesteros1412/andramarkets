@@ -282,6 +282,25 @@ def test_the_run_before_this_one_can_be_stated(dec1):
     assert [f.check for f in claims.verify(bad, facts)] == ["streak"]
 
 
+def test_a_broken_run_and_the_shorthand_for_an_index(dec1):
+    # Held the 2 December note again: the S&P 500 and the Nasdaq 100 were on
+    # -1 after +3, the Russell 2000 on +7.
+    facts = _with_tech(dec1[0], rut={"streak_sessions": 7, "prior_streak_sessions": -2},
+                       spx={"streak_sessions": -1, "prior_streak_sessions": 3},
+                       ndx={"streak_sessions": -1, "prior_streak_sessions": 3})
+    for ok in ("The S&P 500 was roughly flat and broke a three-session winning streak.",
+               "The S&P barely moved, breaking a three-session winning streak.",
+               "The S&P 500 was roughly flat while small caps extended a "
+               "seven-session streak.",
+               "But underneath, small caps extended a seven-session run while big "
+               "tech ended its own three-session streak."):
+        assert claims.verify({"desk_view": ok}, facts) == []
+    for bad in ("The S&P 500 broke a four-session winning streak.",
+                "The S&P 500 was flat while small caps extended a five-session streak.",
+                "Small caps kept rising, big tech kept falling."):
+        assert [f.check for f in claims.verify({"desk_view": bad}, facts)] == ["streak"]
+
+
 def test_the_dollar_at_a_high_is_not_the_instrument_named_before_it(dec1):
     # Also 2 December: gold was 30.69% below its high, the dollar index at its own.
     facts = _with_tech(dec1[0], gold={"from_high52_pct": -30.69},

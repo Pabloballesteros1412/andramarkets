@@ -103,15 +103,16 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
         if (not last.empty and last.index[-1] == day
                 and abs(last.iloc[-1] - price) <= 1e-6 * max(1.0, abs(price))):
             stamp = ts.isoformat()
-        if ins.ticker.endswith("=F"):
-            s = _same_contract(t, s, day)
+    if ins.ticker.endswith("=F") and meta.get("exchangeName"):
+        s = _same_contract(ins.ticker, s, meta["exchangeName"])
     return s, stamp
 
 
 ROLL_TOL = 0.001       # prior closes further apart than this are two contracts
+_MONTH_CODES = "FGHJKMNQUVXZ"
 
 
-def _same_contract(t, s: pd.Series, day: pd.Timestamp) -> pd.Series:
+def _same_contract(ticker: str, s: pd.Series, exchange: str) -> pd.Series:
     """A continuous future's prior close, on the contract quoted today.
 
     Yahoo's continuous tickers jump to the next delivery month with no
@@ -119,28 +120,37 @@ def _same_contract(t, s: pd.Series, day: pd.Timestamp) -> pd.Series:
     different contracts and the session change is the gap between them, not a
     move in the market. BZ=F rolled from February to March during the
     2 December 2026 session and printed Brent at -1.88% on a day it rose about
-    1%. Asked for one day only, the chart quotes the prior close of the
-    contract now in front: when that differs from the prior daily bar, it
-    replaces it. Live sessions only, where `day` is the latest daily bar.
+    1%. The contract in front is the first delivery month whose own close
+    matches the continuous one; when its prior close differs from the prior
+    daily bar, it replaces it.
+
+    Not the one-day chart's chartPreviousClose: once futures reopen at 18:00
+    New York it is the session's settlement, not the prior day's close.
     """
+    import yfinance as yf
     live = s.dropna()
-    if len(live) < 2 or live.index[-1] != day:
+    if len(live) < 2:
         return s
-    try:
-        t.history(period="1d", interval="1d")
-        prev = (t.history_metadata or {}).get("chartPreviousClose")
-    except Exception as e:  # noqa: BLE001
-        # The closes already read are worth keeping without it.
-        log.warning("Yahoo %s: no prior close for the front contract: %s", t.ticker, e)
-        return s
-    before, last = live.index[-2], float(live.iloc[-1])
-    # A prior close equal to the last one is the chart already on its next
-    # session, not a roll.
-    if (prev and abs(prev / last - 1) > 1e-6
-            and abs(float(live.iloc[-2]) / prev - 1) > ROLL_TOL):
-        log.info("%s rolled to a new contract: prior close %g replaced by the "
-                 "new contract's %g.", t.ticker, live.iloc[-2], prev)
-        s.loc[before] = float(prev)
+    day, before, last = live.index[-1], live.index[-2], float(live.iloc[-1])
+    for n in range(7):
+        year, month = divmod(day.year * 12 + day.month - 1 + n, 12)
+        symbol = f"{ticker[:-2]}{_MONTH_CODES[month]}{year % 100:02d}.{exchange}"
+        try:
+            c = yf.Ticker(symbol).history(
+                start=before.date(), end=day.date() + dt.timedelta(days=1),
+                interval="1d", auto_adjust=False, raise_errors=True)["Close"]
+        except Exception:  # noqa: BLE001
+            continue       # no contract for that month
+        c.index = c.index.tz_localize(None).normalize()
+        c = c[~c.index.duplicated(keep="last")]
+        now, prev = c.get(day), c.get(before)
+        if pd.isna(now) or pd.isna(prev) or abs(now / last - 1) > 1e-4:
+            continue
+        if abs(float(live.iloc[-2]) / prev - 1) > ROLL_TOL:
+            log.info("%s rolled to %s: prior close %g replaced by that contract's %g.",
+                     ticker, symbol, live.iloc[-2], prev)
+            s.loc[before] = float(prev)
+        break
     return s
 
 
