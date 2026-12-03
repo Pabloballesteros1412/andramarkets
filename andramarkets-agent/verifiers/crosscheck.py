@@ -52,10 +52,19 @@ def _proxy_one(symbol: str, start: dt.date, end: dt.date) -> pd.Series:
     """A fund's daily closes, dividends added back so that the day it pays
     one is not read as a fall."""
     import yfinance as yf
-    h = yf.Ticker(symbol).history(start=start, end=end + dt.timedelta(days=1),
-                                  interval="1d", auto_adjust=True)
+    t = yf.Ticker(symbol)
+    h = t.history(start=start, end=end + dt.timedelta(days=1), interval="1d",
+                  auto_adjust=True)
     s = h["Close"].astype(float)
     s.index = s.index.tz_localize(None).normalize()
+    # In the evening Yahoo empties the day's bar and keeps the 16:00 close
+    # in the metadata: read at 20:15 on 2 December 2026, no fund had a bar.
+    meta = t.history_metadata or {}
+    price, when = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
+    if price is not None and when and len(s) and pd.isna(s.iloc[-1]):
+        day = pd.Timestamp(when, unit="s", tz="UTC").tz_convert("America/New_York")
+        if day.tz_localize(None).normalize() == s.index[-1]:
+            s.iloc[-1] = float(price)
     return s.dropna()
 
 

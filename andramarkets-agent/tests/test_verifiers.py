@@ -535,3 +535,59 @@ def test_demo_run_reports_verification_in_the_manifest():
     assert block["verifiers"] == {"freshness": "passed", "cross_source": "passed",
                                   "consistency": "passed", "claims": "passed"}
     assert block["retries"] == 0 and block["held"] is False
+
+
+def test_a_date_carries_its_own_weekday(dec1):
+    # The 2 December note: "as of Monday's close (1 December)", four times.
+    for bad in ("Bitcoin, as of Monday's close (1 December), was roughly flat.",
+                "Japan's JGB yield is as of Monday (1 December).",
+                "The Gilt was last published on Tuesday 30 November."):
+        assert "weekday_date" in [f.check for f in claims.verify({"digital": bad}, dec1[0])]
+    ok = "Bitcoin, as of Tuesday's close (1 December), was roughly flat."
+    assert claims.verify({"digital": ok}, dec1[0]) == []
+
+
+def test_ahead_of_is_a_comparison_of_the_session(dec1):
+    rows = {r["key"]: r for r in dec1[0]["europe"]}
+    lo, hi = sorted((rows["dax"], rows["ibex"], rows["mib"]), key=lambda r: r["chg"])[::2]
+    bad = {"europe": f"The {lo['name']} moved {lo['chg']:+.2f}%, ahead of the "
+                     f"{hi['name']} at {hi['chg']:+.2f}%."}
+    assert [f.check for f in claims.verify(bad, dec1[0])] == ["ahead_of"]
+    ok = {"europe": f"The {hi['name']} moved {hi['chg']:+.2f}%, ahead of the "
+                    f"{lo['name']} at {lo['chg']:+.2f}%."}
+    assert claims.verify(ok, dec1[0]) == []
+    # Ahead of an event, or over another horizon, is not this comparison.
+    for ok in (f"The {lo['name']} was quiet ahead of the Fed.",
+               f"The {lo['name']} remains ahead of the {hi['name']} this year."):
+        assert claims.verify({"europe": ok}, dec1[0]) == []
+
+
+def test_breakevens_of_the_session_need_no_date(dec1):
+    facts = json.loads(json.dumps(dec1[0]))
+    for r in facts["breakevens"]:
+        stale = r["key"] == "real10y"
+        r.update(date="2026-11-30" if stale else facts["date"], off_session=stale,
+                 as_of="2026-11-30" if stale else facts["date"])
+    for name in ("series_off_session", "series_not_yet_published"):
+        facts[name] = sorted(set(facts[name]) - {"be5y", "be10y", "fwd5y5y"} | {"real10y"})
+    ok = {"rates": "Breakevens softened, the 10-year breakeven down 2bp."}
+    assert [f for f in claims.verify(ok, facts) if f.check == "bond_date"] == []
+    bad = {"rates": "The 10-year TIPS yield rose 10bp."}
+    assert [f.series for f in claims.verify(bad, facts) if f.check == "bond_date"] == ["real10y"]
+
+
+def test_a_fund_whose_bar_was_emptied_is_read_from_its_last_trade(monkeypatch):
+    class Ticker:
+        def __init__(self, symbol):
+            self.history_metadata = {
+                "regularMarketPrice": 738.75, "regularMarketTime": int(
+                    pd.Timestamp("2026-12-02 16:00", tz="America/New_York").timestamp())}
+
+        def history(self, **kw):
+            idx = pd.DatetimeIndex(["2026-12-01", "2026-12-02"], tz="America/New_York")
+            return pd.DataFrame({"Close": [739.05, np.nan]}, index=idx)
+
+    monkeypatch.setitem(__import__("sys").modules, "yfinance",
+                        types.SimpleNamespace(Ticker=Ticker))
+    s = crosscheck._proxy_one("SPY", dt.date(2026, 11, 11), dt.date(2026, 12, 2))
+    assert s.loc["2026-12-02"] == 738.75
