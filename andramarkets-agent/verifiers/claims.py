@@ -758,7 +758,8 @@ def correlations(section, sentence, facts, ctx) -> list[Failure]:
 _SPREAD_MOVE = re.compile(
     r"\b(?:(?P<narrow>narrow(?:ed|ing|s)|compress(?:ed|ing|es)|flatten(?:ed|ing|s))"
     r"|(?P<widen>widen(?:ed|ing|s)|steepen(?:ed|ing|s))"
-    r"|(?P<in>in (?:by )?(?=\d))|(?P<out>out (?:by )?(?=\d)))", re.I)
+    r"|(?P<in>in (?:by )?(?=\d+(?:\.\d+)?\s*(?:bp|basis)))"
+    r"|(?P<out>out (?:by )?(?=\d+(?:\.\d+)?\s*(?:bp|basis))))", re.I)
 _SLOPE = re.compile(r"\b(?P<s>2s10s|5s30s|3m10y)\b|(?P<m>3-month to 10-year)", re.I)
 
 
