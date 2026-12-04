@@ -21,9 +21,10 @@ on:
       data:
         description: >-
           archive rebuilds the market data from the archived fact pack;
-          live fetches it again from the providers for that date
+          live fetches it again from the providers for that date; history
+          fetches it again but keeps the archived closes of the session
         type: choice
-        options: [archive, live]
+        options: [archive, live, history]
         default: archive
       note:
         description: >-
@@ -62,8 +63,8 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
           DATA: ${{ inputs.data }}
           NOTE: ${{ inputs.note }}
-          # Only the live data path reads it, for the Treasury curve.
-          FRED_API_KEY: ${{ inputs.data == 'live' && secrets.FRED_API_KEY || '' }}
+          # Only the live and history data paths read it, for the Treasury curve.
+          FRED_API_KEY: ${{ inputs.data != 'archive' && secrets.FRED_API_KEY || '' }}
         run: |
           if [ -n "$NOTE" ]; then
             echo "$NOTE" | base64 -d | gunzip > "$RUNNER_TEMP/note.json"

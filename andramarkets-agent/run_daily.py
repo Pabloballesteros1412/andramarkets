@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     # Replay: an archived run's facts and note go through every step again.
     # Like demo: no model call, no email, no marker, no edition number.
     ap.add_argument("--replay", metavar="DIR")
-    ap.add_argument("--replay-data", choices=("archive", "live"), default="archive")
+    ap.add_argument("--replay-data", choices=("archive", "live", "history"), default="archive")
     ap.add_argument("--out", help="output folder (default out/)")
     args = ap.parse_args(argv)
     out_dir = Path(args.out) if args.out else OUT
@@ -207,6 +207,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         from andra.data import load
         mf = load(date)
+        if replay and args.replay_data == "history":
+            mf = replay_mod.pin_to_archive(mf, replay["facts"])
     log.info("Snapshot ready: %d series, %d with no print.", len(mf.snap), len(mf.missing))
 
     # 2 · Writing
