@@ -1,13 +1,16 @@
-"""The exchange's own settlement prices for WTI and Brent: the second source.
+"""The exchange's own daily settlements for Brent and WTI: the second source.
 
-Every other reading of crude comes from one market data vendor. CME Group
-publishes the daily settlement of each NYMEX delivery month on its own
-settlements page: WTI (CL) and Brent Last Day Financial (BZ), which settles
-on the ICE Brent price. The fact pack's close and change are compared with
+Every other reading of crude comes from one market data vendor. ICE, the
+exchange that lists Brent, publishes on its public product pages the daily
+settlement of every delivery month of ICE Brent and ICE WTI (which settles
+on the NYMEX WTI price). The fact pack's close and change are compared with
 the settlement of the same contract (verifiers/crosscheck.settlement).
 
 On 1, 2 and 3 December 2026 the note quoted Brent on the March contract
-(90.15 on 3 December) while the market's reference was February (92.94).
+(90.15 on 3 December) while the market's reference was February. ICE's
+settlements of February 2027 Brent on those days: 94.79, 95.33, 92.94.
+
+CME's settlements page, read before, refuses requests from GitHub Actions.
 """
 from __future__ import annotations
 
@@ -18,9 +21,9 @@ import urllib.request
 
 log = logging.getLogger("andra.settlements")
 
-URL = ("https://www.cmegroup.com/CmeWS/mvc/Settlements/Futures/Settlements/"
-       "{product}/FUT?strategy=DEFAULT&tradeDate={date}&pageSize=50")
-PRODUCTS = {"wti": 425, "brent": 424}
+BASE = "https://www.ice.com/marketdata/api/productguide/charting/"
+PRODUCTS = {"BZ": "productId=254&hubId=403", "CL": "productId=425&hubId=619"}
+STRIPS = 3                  # delivery months read per product, nearest first
 # The fact pack's close against the settlement: percent apart on the level,
 # points apart on the session change. Beyond either, the note is held.
 LEVEL_TOL, CHANGE_TOL = 0.5, 0.3
@@ -28,51 +31,62 @@ _MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 _CODES = "FGHJKMNQUVXZ"
 
 
-def _num(text) -> float | None:
-    text = str(text or "").replace(",", "").strip().rstrip("ABab'")
-    if text.upper() in ("UNCH", "UNCHANGED"):
-        return 0.0
-    try:
-        return float(text)
-    except ValueError:
+def _code(root: str, strip: str) -> str | None:
+    """('BZ', 'Feb27') -> 'BZG27'."""
+    month, year = strip[:3].upper(), strip[3:]
+    if month not in _MONTHS or not year.isdigit():
         return None
+    return f"{root}{_CODES[_MONTHS.index(month)]}{year[-2:]}"
 
 
-def _code(month: str) -> str | None:
-    """'FEB 27' -> 'G27'."""
-    parts = month.split()
-    if len(parts) != 2 or parts[0][:3].upper() not in _MONTHS:
-        return None
-    return _CODES[_MONTHS.index(parts[0][:3].upper())] + parts[1][-2:]
-
-
-def parse(text: str, root: str) -> dict[str, dict]:
-    """{contract code: {"settle", "prev"}} from one settlements page."""
+def contracts(text: str, root: str) -> dict[str, int]:
+    """{contract code: ICE market id} from a product's contract list, in the
+    exchange's order (nearest delivery first)."""
     out = {}
-    for r in json.loads(text).get("settlements") or []:
-        code, settle, change = _code(r.get("month") or ""), _num(r.get("settle")), _num(r.get("change"))
-        if code and settle is not None and change is not None:
-            out[root + code] = {"settle": settle, "prev": round(settle - change, 6)}
+    for r in json.loads(text):
+        code = _code(root, r.get("marketStrip") or "")
+        if code and r.get("marketId"):
+            out[code] = int(r["marketId"])
     return out
 
 
+def parse(text: str, day: dt.date) -> dict | None:
+    """{"settle", "prev"} of `day` from one contract's daily history: the
+    settlement of that session and of the session before it. None when the
+    session is not in the history yet."""
+    data = json.loads(text)
+    bars = next((v for v in data.values() if isinstance(v, list)), []) \
+        if isinstance(data, dict) else data
+    closes = []
+    for when, price in bars:
+        closes.append((dt.datetime.strptime(when, "%a %b %d %H:%M:%S %Y").date(), float(price)))
+    closes.sort()
+    for i, (d, price) in enumerate(closes):
+        if d == day and i > 0:
+            return {"settle": price, "prev": closes[i - 1][1]}
+    return None
+
+
 def _get(url: str) -> str:
-    req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0", "Accept": "application/json",
-        "Referer": "https://www.cmegroup.com/"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0",
+                                               "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.read().decode("utf-8", errors="replace")
 
 
 def fetch(day: dt.date, get=_get) -> dict[str, dict] | None:
-    """The settlements of `day` for WTI and Brent, by contract code (CLF27,
-    BZG27). None when the page could not be read."""
+    """The settlements of `day` for Brent and WTI, by contract code (BZG27,
+    CLF27). None when ICE could not be read. A contract whose session is not
+    published yet is left out, so the check holds it."""
     out = {}
-    for key, product in PRODUCTS.items():
-        root = "CL" if key == "wti" else "BZ"
+    for root, query in PRODUCTS.items():
         try:
-            out.update(parse(get(URL.format(product=product, date=day.strftime("%m/%d/%Y"))), root))
+            listed = contracts(get(BASE + "contract-data?" + query), root)
+            for code, market in list(listed.items())[:STRIPS]:
+                got = parse(get(f"{BASE}data/historical?marketId={market}&historicalSpan=1"), day)
+                if got:
+                    out[code] = got
         except Exception as e:  # noqa: BLE001
-            log.warning("Exchange settlements for %s not read: %s", key, e)
+            log.warning("Exchange settlements for %s not read: %s", root, e)
             return None
     return out or None

@@ -323,7 +323,9 @@ only ever added to it, never renamed or removed.
   `prev_source` says `history`, or `exchange` when the history does not have
   it. On 1, 2 and 3 December 2026 Brent went out on the March contract.
 - **Crude cross-check.** WTI and Brent against the exchange's own settlement
-  of the same contract (`andra/settlements.py`): more than 0.5% on the close
+  of the same contract, read from ICE's public product pages (ICE Brent and
+  ICE WTI, which settles on the NYMEX price; `andra/settlements.py`). No key
+  is needed. More than 0.5% on the close
   or 0.3 points on the change holds the note and sends the alert email; so
   does a settlement that cannot be read. The fund (USO, BNO) stays as a third
   control.

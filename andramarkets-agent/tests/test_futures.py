@@ -154,16 +154,51 @@ def test_every_future_in_the_universe_has_a_rule():
 
 
 # ------------------------------------------- the exchange's settlement
-SETTLEMENTS = json.dumps({"settlements": [
-    {"month": "FEB 27", "settle": "92.94", "change": "-2.39"},
-    {"month": "MAR 27", "settle": "90.15", "change": "-2.51"},
-    {"month": "Total", "settle": "", "change": ""}]})
+# ICE's replies on 4 December 2026, cut to three months and five sessions.
+ICE_LIST = json.dumps([
+    {"marketId": 6018424, "marketStrip": "Feb27", "lastPrice": 90.94},
+    {"marketId": 6018436, "marketStrip": "Mar27", "lastPrice": 88.34},
+    {"marketId": 6018416, "marketStrip": "Apr27", "lastPrice": 86.23}])
+ICE_FEB = json.dumps({"bars": [
+    ["Fri Nov 27 00:00:00 2026", 90.84], ["Mon Nov 30 00:00:00 2026", 90.44],
+    ["Tue Dec 01 00:00:00 2026", 94.79], ["Wed Dec 02 00:00:00 2026", 95.33],
+    ["Thu Dec 03 00:00:00 2026", 92.94]]})
+ICE_WTI = json.dumps([{"marketId": 5869854, "marketStrip": "Jan27"}])
+ICE_JAN = json.dumps({"bars": [["Wed Dec 02 00:00:00 2026", 86.99],
+                               ["Thu Dec 03 00:00:00 2026", 84.36]]})
 
 
-def test_settlements_page_is_read_by_contract():
-    got = __import__("andra.settlements", fromlist=["parse"]).parse(SETTLEMENTS, "BZ")
-    assert got["BZG27"] == {"settle": 92.94, "prev": 95.33}
-    assert set(got) == {"BZG27", "BZH27"}
+def _ice(url):
+    if "contract-data" in url:
+        return ICE_LIST if "productId=254" in url else ICE_WTI
+    if "marketId=6018424" in url:
+        return ICE_FEB
+    if "marketId=5869854" in url:
+        return ICE_JAN
+    return json.dumps({"bars": []})
+
+
+def test_ice_settlements_are_read_by_contract():
+    from andra import settlements
+    assert settlements.contracts(ICE_LIST, "BZ") == {
+        "BZG27": 6018424, "BZH27": 6018436, "BZJ27": 6018416}
+    for day, settle, prev in (("2026-12-01", 94.79, 90.44), ("2026-12-02", 95.33, 94.79),
+                              ("2026-12-03", 92.94, 95.33)):
+        assert settlements.parse(ICE_FEB, dt.date.fromisoformat(day)) == {
+            "settle": settle, "prev": prev}
+    got = settlements.fetch(dt.date(2026, 12, 3), get=_ice)
+    assert got == {"BZG27": {"settle": 92.94, "prev": 95.33},
+                   "CLF27": {"settle": 84.36, "prev": 86.99}}
+
+
+def test_a_session_ice_has_not_published_is_left_out():
+    from andra import settlements
+    assert settlements.parse(ICE_FEB, dt.date(2026, 12, 4)) is None
+    assert settlements.fetch(dt.date(2026, 12, 4), get=_ice) is None
+
+    def down(url):
+        raise OSError("HTTP Error 403: Forbidden")
+    assert settlements.fetch(dt.date(2026, 12, 3), get=down) is None
 
 
 def _pack(last, prev, contract="BZG27"):

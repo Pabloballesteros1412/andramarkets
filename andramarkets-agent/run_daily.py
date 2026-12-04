@@ -256,17 +256,6 @@ def main(argv: list[str] | None = None) -> int:
         settled = settlements.fetch(date)
         log.info("Exchange settlements: %s in %.1f s.",
                  "read" if settled else "NOT READ", time.monotonic() - t_s)
-        # PROBE (temporary): can ICE's public market data be read from here?
-        import urllib.request as _u
-        for _q in ("data/historical?marketId=6018424&historicalSpan=1",
-                   "data/historical?marketId=5869854&historicalSpan=1"):
-            _url = "https://www.ice.com/marketdata/api/productguide/charting/" + _q
-            try:
-                _r = _u.urlopen(_u.Request(_url, headers={"User-Agent": "Mozilla/5.0",
-                                                          "Accept": "application/json"}), timeout=20)
-                log.info("PROBE ICE %s: HTTP %s %s", _q, _r.status, _r.read()[-1500:])
-            except Exception as _e:  # noqa: BLE001
-                log.info("PROBE ICE %s: %r", _q, _e)
     checked = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc),
                                      settled)
     v_seconds = time.monotonic() - v0
