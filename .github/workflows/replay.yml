@@ -25,6 +25,12 @@ on:
         type: choice
         options: [archive, live]
         default: archive
+      note:
+        description: >-
+          Optional corrected note to use in place of the archived one:
+          the note JSON, gzipped then base64-encoded
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -55,9 +61,16 @@ jobs:
           DATE: ${{ inputs.date }}
           RUN_ID: ${{ inputs.run_id }}
           DATA: ${{ inputs.data }}
+          NOTE: ${{ inputs.note }}
           # Only the live data path reads it, for the Treasury curve.
           FRED_API_KEY: ${{ inputs.data == 'live' && secrets.FRED_API_KEY || '' }}
-        run: python replay.py "$DATE" --run-id "$RUN_ID" --data "$DATA"
+        run: |
+          if [ -n "$NOTE" ]; then
+            echo "$NOTE" | base64 -d | gunzip > "$RUNNER_TEMP/note.json"
+            python replay.py "$DATE" --run-id "$RUN_ID" --data "$DATA" --note "$RUNNER_TEMP/note.json"
+          else
+            python replay.py "$DATE" --run-id "$RUN_ID" --data "$DATA"
+          fi
 
       - name: Upload the replayed edition
         if: always()

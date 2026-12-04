@@ -6,6 +6,7 @@ no publish marker, no edition number, nothing archived.
     python replay.py 2026-10-21 --run-id 3968...  a given run
     python replay.py --from DIR                   files already on disk
     python replay.py 2026-10-21 --data live       refetch the market data
+    python replay.py 2026-10-21 --note FILE       with a corrected note
 
 The archived run's files (facts, note, series, manifest) are downloaded from
 the archive release (archive-YYYY-MM-DD) into replay/<date>/input, and the
@@ -323,6 +324,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data", choices=("archive", "live"), default="archive")
     ap.add_argument("--out", help="output folder (default replay/<date>/out)")
     ap.add_argument("--repo")
+    ap.add_argument("--note", help="a corrected note JSON to use in place of the archived one")
     args = ap.parse_args(argv)
 
     if args.src:
@@ -334,6 +336,11 @@ def main(argv: list[str] | None = None) -> int:
         dt.date.fromisoformat(args.date)
         src = ROOT / "replay" / args.date / "input"
         run_id = fetch(args.date, src, args.run_id, args.repo)
+        if args.note:
+            note = Path(args.note).read_text(encoding="utf-8")
+            json.loads(note)
+            (src / f"note_{args.date.replace('-', '')}.json").write_text(note, encoding="utf-8")
+            log.info("Note replaced by %s", args.note)
         files = load_folder(src)
         date = args.date
     else:
