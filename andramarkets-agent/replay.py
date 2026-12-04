@@ -6,6 +6,7 @@ no publish marker, no edition number, nothing archived.
     python replay.py 2026-10-21 --run-id 3968...  a given run
     python replay.py --from DIR                   files already on disk
     python replay.py 2026-10-21 --data live       refetch the market data
+    python replay.py 2026-10-21 --note FILE       with a corrected note
 
 The archived run's files (facts, note, series, manifest) are downloaded from
 the archive release (archive-YYYY-MM-DD) into replay/<date>/input, and the
@@ -27,6 +28,9 @@ Two sources for the market data:
            (needs network, and FRED_API_KEY for the curve), so history and
            charts are complete; vendors revise, so figures can differ from
            what was printed, and the comparison shows where.
+  history  As live, but every close of the session is put back to the
+           archived one: complete charts and history, and the figures the
+           edition printed (crypto and currencies keep trading after a run).
 
 The comparison with the archived run (figure check before and after, and any
 figure in the fact pack that changed) is printed and, in Actions, written to
@@ -188,6 +192,43 @@ def archived_frame(facts: dict):
                        stale=list(facts.get("series_not_yet_published", [])))
 
 
+def pin_to_archive(mf, facts: dict):
+    """A live MarketFrame whose session closes are put back to the archived
+    ones: the price history (charts, averages, ranges) is fetched again, but
+    every close of the session is the one the edition printed. Markets that
+    kept trading after the run (crypto, currencies) otherwise move the
+    figures the note quotes."""
+    from andra.data import MarketFrame, snapshot
+
+    calc = facts.get("calc") or {}
+    exact = lambda b, r: {**r, **(calc.get(b) or {}).get(r.get("key"), {})}   # noqa: E731
+    rows = [exact(b, r) for b in ROW_BLOCKS for r in facts.get(b, [])]
+    mv = facts.get("movers", {})
+    rows += mv.get("leaders", []) + mv.get("laggards", [])
+    # Currencies only the FX analysis quotes (the rand, the won...).
+    rows += [{"key": p["key"], "last": p.get("last"), "date": p.get("as_of")}
+             for p in (facts.get("fx_analysis") or {}).get("pairs", [])]
+    raw = mf.raw.copy()
+    pinned = set()
+    for r in rows:
+        key, last = r.get("key"), r.get("last")
+        if key in pinned or key not in raw.columns or last is None or pd.isna(last):
+            continue
+        raw.loc[pd.Timestamp(r.get("date") or facts["date"]), key] = float(last)
+        pinned.add(key)
+    raw = raw.sort_index()
+    keys = [r["key"] for r in rows if r.get("key") in pinned]
+    times = {r["key"]: r["time"] for r in rows if r.get("key") in pinned and r.get("time")}
+    retrieved = {r["key"]: r["retrieved_at"] for r in rows
+                 if r.get("key") in pinned and r.get("retrieved_at")}
+    contracts = {r["key"]: {"symbol": r["contract"], "last": r.get("contract_last"),
+                            "prev": r.get("contract_prev")}
+                 for r in rows if r.get("key") in pinned and r.get("contract")}
+    log.info("Replay: %d session closes pinned to the archived fact pack.", len(set(keys)))
+    return MarketFrame(px=raw.ffill(limit=3), snap=snapshot(raw, times, retrieved, contracts),
+                       asof=mf.asof, missing=mf.missing, stale=mf.stale, raw=raw)
+
+
 def carry_over(new: dict, old: dict) -> list[str]:
     """Put the archived history-based sections into a rebuilt fact pack,
     with their unrounded figures (calc) when the archive has them. Each
@@ -320,9 +361,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("date", nargs="?", help="session date of the archived run, YYYY-MM-DD")
     ap.add_argument("--run-id")
     ap.add_argument("--from", dest="src", help="folder already holding the run's files")
-    ap.add_argument("--data", choices=("archive", "live"), default="archive")
+    ap.add_argument("--data", choices=("archive", "live", "history"), default="archive")
     ap.add_argument("--out", help="output folder (default replay/<date>/out)")
     ap.add_argument("--repo")
+    ap.add_argument("--note", help="a corrected note JSON to use in place of the archived one")
     args = ap.parse_args(argv)
 
     if args.src:
@@ -334,6 +376,11 @@ def main(argv: list[str] | None = None) -> int:
         dt.date.fromisoformat(args.date)
         src = ROOT / "replay" / args.date / "input"
         run_id = fetch(args.date, src, args.run_id, args.repo)
+        if args.note:
+            note = Path(args.note).read_text(encoding="utf-8")
+            json.loads(note)
+            (src / f"note_{args.date.replace('-', '')}.json").write_text(note, encoding="utf-8")
+            log.info("Note replaced by %s", args.note)
         files = load_folder(src)
         date = args.date
     else:
