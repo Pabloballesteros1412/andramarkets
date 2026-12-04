@@ -246,12 +246,18 @@ def main(argv: list[str] | None = None) -> int:
     # and do not read the second source.
     live = not (args.demo or replay)
     v0 = time.monotonic()
-    second = None
+    second = settled = None
     if live:
         from verifiers.crosscheck import fetch_second_source
         second = fetch_second_source(date)
         log.info("Second source: %d of the key series read.", len(second))
-    checked = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc))
+        from andra import settlements
+        t_s = time.monotonic()
+        settled = settlements.fetch(date)
+        log.info("Exchange settlements: %s in %.1f s.",
+                 "read" if settled else "NOT READ", time.monotonic() - t_s)
+    checked = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc),
+                                     settled)
     v_seconds = time.monotonic() - v0
     log.info("Fact verification: %s (%d finding(s)).", checked["status"],
              len(checked["failures"]))
@@ -367,7 +373,8 @@ def main(argv: list[str] | None = None) -> int:
     # analysis (one moving average per instrument across both). Anything
     # still failing on a key series, or any claim left, holds the note.
     v0 = time.monotonic()
-    again = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc))
+    again = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc),
+                                   settled)
     checked = {**again, "seconds": checked["seconds"] + again["seconds"]}
     v_seconds += time.monotonic() - v0
     stop = verifiers.blocking(checked["failures"])
@@ -529,6 +536,11 @@ def main(argv: list[str] | None = None) -> int:
     manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
                              encoding="utf-8")
 
+    # The closes the note went out with, on their contracts: tomorrow's
+    # previous close for each future (andra/futures.py).
+    from andra import futures
+    futures.record([{"key": k, **r} for k, r in mf.snap.to_dict("index").items()
+                    if r.get("contract") and r.get("date") == date.isoformat()], date)
     if not args.force:
         _mark_published(date)
     return 0

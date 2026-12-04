@@ -107,8 +107,8 @@
           <td>{{ b.as_of }}</td></tr>{% endfor %}
         </tbody></table>
         <div class="ex-src">Differential to the top of the Fed's target range, basis points.
-          Fed and ECB from FRED; other banks from the BIS central bank policy rates
-          dataset. As of: date of the latest published observation. Last move: the
+          Each central bank's rate as it last published it. As of: date of the
+          latest published observation. Last move: the
           last change in the series.
           {% if banks_without_rate %}No rate available this edition: {{ banks_without_rate | join(", ") }}.{% endif %}</div>
       </div>
@@ -136,9 +136,8 @@
     dollar, a rise in EUR/USD, GBP/USD, AUD/USD or NZD/USD a weaker one. Exhibits
     show each currency's own move against the dollar. Levels that matter are the
     1-month and 52-week high and low and the 50- and 200-day averages of daily
-    closes. Policy rates for the Fed and the ECB are read from FRED and
-    those of every other central bank from the BIS central bank policy rates
-    dataset, each at its latest published observation, dated in the table.
+    closes. Policy rates are each central bank's own, at its latest
+    published observation, dated in the table.
     Differentials are against the top of the Fed's target range.
     {% if pairs_without_print %} No print this session for {{ pairs_without_print | join(", ") }}.{% endif %}
     Every figure in the text passes the same automated trace check as the daily

@@ -174,7 +174,7 @@ FX_LOCAL = [
 POLICY = [
     I("fedupper", "Fed funds target, upper bound", "DFEDTARU", "fred", "pct"),
     I("fedlower", "Fed funds target, lower bound", "DFEDTARL", "fred", "pct"),
-    I("ecbdfr", "ECB deposit facility rate", "ECBDFR", "fred", "pct"),
+    I("pol_ez", "ECB deposit facility rate", "ECBDFR", "fred", "pct"),
     I("pol_jp", "Bank of Japan policy rate", "JP", "bis", "pct"),
     I("pol_gb", "Bank of England Bank Rate", "GB", "bis", "pct"),
     I("pol_ch", "SNB policy rate", "CH", "bis", "pct"),

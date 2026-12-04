@@ -472,16 +472,21 @@ def _live_run(monkeypatch, tmp_path, frame, write):
     calendar and the writer replaced. No network, no model, no email."""
     from andra import data
 
+    from andra import settlements
+    settled = {}
+
     def load(date):
-        # As data.load leaves it: each crude future with the delivery month
-        # it is quoted on, read by its own symbol.
+        # As data.load leaves it: each crude future on its reference
+        # contract, and the exchange settling that contract at the same close.
         mf = frame(date)
-        for key, symbol in (("wti", "CLF27.NYM"), ("brent", "BZG27.NYM")):
+        for key, code in (("wti", "CLF27"), ("brent", "BZG27")):
             mf.snap.loc[key, ["contract", "contract_last", "contract_prev"]] = [
-                symbol, mf.snap.at[key, "last"], mf.snap.at[key, "prev"]]
+                code, mf.snap.at[key, "last"], mf.snap.at[key, "prev"]]
+            settled[code] = {"settle": mf.snap.at[key, "last"], "prev": mf.snap.at[key, "prev"]}
         return mf
 
     monkeypatch.setattr(data, "load", load)
+    monkeypatch.setattr(settlements, "fetch", lambda date: settled)
     monkeypatch.setattr(crosscheck, "fetch_second_source", lambda date: {})
     monkeypatch.setattr(run_daily, "_calendar", lambda date, live=True: [])
     monkeypatch.setattr(narrative, "write", write)

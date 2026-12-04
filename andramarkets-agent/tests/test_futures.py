@@ -1,0 +1,236 @@
+"""Brent on 1, 2 and 3 December 2026, and the rules behind the fix.
+
+The published notes quoted Brent on the March contract, which the vendor's
+continuous series had moved to early:
+
+    1 December  published 92.00 (-3.83%)    market 94.79 (+4.81%)
+    2 December  published 92.66             market 95.33
+    3 December  published 90.15 (-2.71%),   market 92.94 (-2.5%), prev 95.33
+                prev 92.66
+
+The vendor is simulated with the closes of both contracts. The tests read
+Brent the way the agent does (data._yahoo_one) and check the close and the
+change against the market's.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+import pandas as pd
+import pytest
+
+from andra import data
+from andra.universe import all_instruments
+
+try:                                    # not in the code before the fix
+    from andra import futures
+except ImportError:                     # pragma: no cover
+    futures = None
+
+NY = "America/New_York"
+DAYS = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"]
+FEB = dict(zip(DAYS, [90.44, 94.79, 95.33, 92.94]))      # BZG27, the reference
+MAR = dict(zip(DAYS, [95.66, 92.00, 92.66, 90.15]))      # BZH27
+
+
+class FakeTicker:
+    """The vendor on the evening of `day`. BZ=F quotes March on the day and
+    February the day before, as it did around its early roll."""
+
+    def __init__(self, symbol: str, day: str):
+        self.symbol, self.day = symbol, day
+        upto = [d for d in DAYS if d <= day]
+        if symbol == "BZ=F":
+            closes = {d: FEB[d] for d in upto[:-1]} | {day: MAR[day]}
+        elif symbol == "BZG27.NYM":
+            closes = {d: FEB[d] for d in upto}
+        elif symbol == "BZH27.NYM":
+            closes = {d: MAR[d] for d in upto}
+        else:
+            closes = None                   # no such contract
+        self.closes = closes
+        when = pd.Timestamp(f"{day} 14:30", tz=NY)
+        self.history_metadata = {} if closes is None else {
+            "regularMarketPrice": closes[day], "regularMarketTime": int(when.timestamp()),
+            "exchangeTimezoneName": NY, "exchangeName": "NYM",
+            "previousClose": closes[upto[-2]] if len(upto) > 1 else None}
+
+    def history(self, start=None, end=None, raise_errors=False, **_):
+        if self.closes is None:
+            raise ValueError(f"{self.symbol}: no data")
+        s = pd.Series(self.closes, dtype=float)
+        s.index = pd.to_datetime(s.index)
+        s = s[(s.index >= pd.Timestamp(start)) & (s.index < pd.Timestamp(end))]
+        return pd.DataFrame({"Close": s})
+
+
+@pytest.fixture()
+def brent_on(monkeypatch, tmp_path):
+    import yfinance as yf
+    if futures is not None:
+        monkeypatch.setattr(futures, "HISTORY", tmp_path / "futures.csv")
+    monkeypatch.setattr(data.time, "sleep", lambda s: None)
+    ins = next(i for i in all_instruments() if i.key == "brent")
+
+    def read(day: str):
+        monkeypatch.setattr(yf, "Ticker", lambda symbol: FakeTicker(symbol, day))
+        d = dt.date.fromisoformat(day)
+        s, _, contract = data._yahoo_one(ins, d - dt.timedelta(days=10), d)
+        s = s.dropna()
+        return float(s.iloc[-1]), float(s.iloc[-2]), contract
+    return read
+
+
+@pytest.mark.parametrize("day, last, prev, chg", [
+    ("2026-12-01", 94.79, 90.44, 4.81),
+    ("2026-12-02", 95.33, 94.79, 0.57),
+    ("2026-12-03", 92.94, 95.33, -2.51),
+])
+def test_brent_is_the_reference_contract_close(brent_on, day, last, prev, chg):
+    got_last, got_prev, contract = brent_on(day)
+    assert round(got_last, 2) == last
+    assert round(got_prev, 2) == prev
+    assert round((got_last / got_prev - 1) * 100, 2) == chg
+    assert contract["symbol"] == "BZG27"
+
+
+def test_prev_is_the_same_contract_from_our_history(brent_on):
+    futures.record([{"key": "brent", "contract": "BZG27", "last": 95.30}],
+                   dt.date(2026, 12, 2))
+    last, prev, contract = brent_on("2026-12-03")
+    assert (last, prev, contract["prev_source"]) == (92.94, 95.30, "history")
+
+
+def test_a_gap_in_the_history_falls_back_to_the_exchange(brent_on):
+    futures.record([{"key": "brent", "contract": "BZH27", "last": 92.66}],
+                   dt.date(2026, 12, 2))          # another contract: not used
+    last, prev, contract = brent_on("2026-12-03")
+    assert (prev, contract["prev_source"]) == (95.33, "exchange")
+
+
+def test_the_history_keeps_one_row_per_session_and_contract(tmp_path):
+    path = tmp_path / "h.csv"
+    day = dt.date(2026, 12, 3)
+    futures.record([{"key": "brent", "contract": "BZG27", "last": 90.0}], day, path)
+    futures.record([{"key": "brent", "contract": "BZG27", "last": 92.94},
+                    {"key": "spx", "contract": None, "last": 1.0}], day, path)
+    assert path.read_text().splitlines() == ["date,key,contract,close",
+                                             "2026-12-03,brent,BZG27,92.94"]
+    assert futures.history_close("brent", "BZG27", day, path) == 92.94
+
+
+def test_the_seeded_history_has_the_market_closes():
+    for day, close in (("2026-12-01", 94.79), ("2026-12-02", 95.33), ("2026-12-03", 92.94)):
+        assert futures.history_close("brent", "BZG27", dt.date.fromisoformat(day)) == close
+
+
+# ----------------------------------------------------- the exchange's rules
+@pytest.mark.parametrize("root, day, code", [
+    ("BZ", "2026-11-30", "BZF27"),      # January's last trading day
+    ("BZ", "2026-12-01", "BZG27"),
+    ("BZ", "2026-12-31", "BZG27"),      # February's last trading day
+    ("BZ", "2027-01-04", "BZH27"),
+    ("CL", "2026-11-20", "CLZ26"),      # 25 Nov is a Wednesday: three days before
+    ("CL", "2026-11-23", "CLF27"),
+    ("CL", "2026-12-21", "CLF27"),      # 25 Dec is a holiday: four days before
+    ("CL", "2026-12-22", "CLG27"),
+    ("NG", "2026-12-29", "NGF27"),
+    ("NG", "2026-12-30", "NGG27"),
+    ("GC", "2026-11-30", "GCZ26"),
+    ("GC", "2026-12-01", "GCG27"),
+    ("SI", "2026-12-03", "SIH27"),
+    ("PL", "2026-12-03", "PLF27"),
+    ("ZS", "2026-12-03", "ZSF27"),
+    ("SB", "2026-12-03", "SBH27"),
+])
+def test_reference_contract_follows_the_exchange_rule(root, day, code):
+    assert futures.reference(root, dt.date.fromisoformat(day)) == code
+
+
+def test_every_future_in_the_universe_has_a_rule():
+    roots = [i.ticker[:-2] for i in all_instruments() if i.ticker.endswith("=F")]
+    assert roots and all(futures.root_of(f"{r}=F") for r in roots)
+
+
+# ------------------------------------------- the exchange's settlement
+# ICE's replies on 4 December 2026, cut to three months and five sessions.
+ICE_LIST = json.dumps([
+    {"marketId": 6018424, "marketStrip": "Feb27", "lastPrice": 90.94},
+    {"marketId": 6018436, "marketStrip": "Mar27", "lastPrice": 88.34},
+    {"marketId": 6018416, "marketStrip": "Apr27", "lastPrice": 86.23}])
+ICE_FEB = json.dumps({"bars": [
+    ["Fri Nov 27 00:00:00 2026", 90.84], ["Mon Nov 30 00:00:00 2026", 90.44],
+    ["Tue Dec 01 00:00:00 2026", 94.79], ["Wed Dec 02 00:00:00 2026", 95.33],
+    ["Thu Dec 03 00:00:00 2026", 92.94]]})
+ICE_WTI = json.dumps([{"marketId": 5869854, "marketStrip": "Jan27"}])
+ICE_JAN = json.dumps({"bars": [["Wed Dec 02 00:00:00 2026", 86.99],
+                               ["Thu Dec 03 00:00:00 2026", 84.36]]})
+
+
+def _ice(url):
+    if "contract-data" in url:
+        return ICE_LIST if "productId=254" in url else ICE_WTI
+    if "marketId=6018424" in url:
+        return ICE_FEB
+    if "marketId=5869854" in url:
+        return ICE_JAN
+    return json.dumps({"bars": []})
+
+
+def test_ice_settlements_are_read_by_contract():
+    from andra import settlements
+    assert settlements.contracts(ICE_LIST, "BZ") == {
+        "BZG27": 6018424, "BZH27": 6018436, "BZJ27": 6018416}
+    for day, settle, prev in (("2026-12-01", 94.79, 90.44), ("2026-12-02", 95.33, 94.79),
+                              ("2026-12-03", 92.94, 95.33)):
+        assert settlements.parse(ICE_FEB, dt.date.fromisoformat(day)) == {
+            "settle": settle, "prev": prev}
+    got = settlements.fetch(dt.date(2026, 12, 3), get=_ice)
+    assert got == {"BZG27": {"settle": 92.94, "prev": 95.33},
+                   "CLF27": {"settle": 84.36, "prev": 86.99}}
+
+
+def test_a_session_ice_has_not_published_is_left_out():
+    from andra import settlements
+    assert settlements.parse(ICE_FEB, dt.date(2026, 12, 4)) is None
+    assert settlements.fetch(dt.date(2026, 12, 4), get=_ice) is None
+
+    def down(url):
+        raise OSError("HTTP Error 403: Forbidden")
+    assert settlements.fetch(dt.date(2026, 12, 3), get=down) is None
+
+
+def _pack(last, prev, contract="BZG27"):
+    row = {"key": "brent", "name": "Brent crude", "last": last, "prev": prev,
+           "chg": (last / prev - 1) * 100, "contract": contract,
+           "as_of": "2026-12-03", "date": "2026-12-03"}
+    return {"date": "2026-12-03", "commodities": [row]}
+
+
+def _settlement(facts, settled):
+    from verifiers import crosscheck
+    return crosscheck.settlement(facts, settled)
+
+
+SETTLED = {"BZG27": {"settle": 92.94, "prev": 95.33}}
+
+
+@pytest.mark.parametrize("last, prev, held", [
+    (92.94, 95.33, False),              # the market's close
+    (93.31, 95.70, False),              # 0.4% apart, same change
+    (93.50, 95.90, True),               # 0.6% apart
+    (92.94, 95.66, True),               # change 0.35 points apart
+    (90.15, 92.66, True),               # what went out on 3 December
+])
+def test_crude_against_the_settlement(last, prev, held):
+    failures, detail = _settlement(_pack(last, prev), SETTLED)
+    assert bool(failures) is held
+    assert all(f.severity == "suspect" for f in failures)
+
+
+def test_crude_is_held_when_the_settlement_cannot_be_read():
+    failures, detail = _settlement(_pack(92.94, 95.33), None)
+    assert failures and detail["brent"]["status"] == "suspect"
+    failures, _ = _settlement(_pack(92.94, 95.33, contract="BZH27"), SETTLED)
+    assert failures                     # no settlement for that contract
