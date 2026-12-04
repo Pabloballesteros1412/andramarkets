@@ -205,6 +205,9 @@ def pin_to_archive(mf, facts: dict):
     rows = [exact(b, r) for b in ROW_BLOCKS for r in facts.get(b, [])]
     mv = facts.get("movers", {})
     rows += mv.get("leaders", []) + mv.get("laggards", [])
+    # Currencies only the FX analysis quotes (the rand, the won...).
+    rows += [{"key": p["key"], "last": p.get("last"), "date": p.get("as_of")}
+             for p in (facts.get("fx_analysis") or {}).get("pairs", [])]
     raw = mf.raw.copy()
     pinned = set()
     for r in rows:
