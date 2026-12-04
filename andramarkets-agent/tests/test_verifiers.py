@@ -630,3 +630,14 @@ def test_a_market_that_traded_did_print(dec1):
     facts["off_session_reasons"]["nz50"] = "holiday"
     ok = {"international": "New Zealand's NZX 50 was closed for a holiday."}
     assert [f for f in claims.verify(ok, facts) if f.check == "closed_market"] == []
+
+
+def test_in_n_sessions_is_not_a_spread_coming_in():
+    """4 December 2026: "its widest in 12 sessions" was read as "came in 12",
+    a narrowing, and the note was held back after two rewrites."""
+    facts = {"curve": {"5s30s": {"bp": 52.0, "delta": 2.0}}}
+    ctx = {"spread_of": {}, "rows": {}}
+    ok = "The 5s30s spread steepened 2bp to 52bp, its widest in 12 sessions."
+    assert claims.spreads("rates", ok, facts, ctx) == []
+    wrong = "The 5s30s spread came in 2bp to 52bp."
+    assert claims.spreads("rates", wrong, facts, ctx)
