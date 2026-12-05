@@ -641,3 +641,91 @@ def test_in_n_sessions_is_not_a_spread_coming_in():
     assert claims.spreads("rates", ok, facts, ctx) == []
     wrong = "The 5s30s spread came in 2bp to 52bp."
     assert claims.spreads("rates", wrong, facts, ctx)
+
+
+# ---- 4 December 2026: the note that went out with the S&P 500 on the wrong
+# side of its 200-day average. Each error has a test on the archived note
+# and, where the rule is new, one on the corrected wording.
+@pytest.fixture(scope="module")
+def dec4():
+    return _day("2026-12-04")
+
+
+@pytest.fixture(scope="module")
+def said4(dec4):
+    return claims.verify(dec4[1], dec4[0])
+
+
+def test_14_200_day_average_put_below_the_close(said4):
+    f = _one(said4, "moving_average", "spx", section="linkedin")
+    assert "0.95% below Friday's close" in f.sentence and "closed 0.95% below" in f.message
+
+
+def test_14_holds_an_average_it_already_lost(said4):
+    assert any("holds its 200-day" in f.message for f in said4
+               if f.check == "moving_average" and f.section == "watching")
+
+
+def test_14_a_close_below_it_would_be_the_first(said4):
+    f = _one(said4, "moving_average", "spx", section="desk_view")
+    assert "would be the first" in f.sentence
+
+
+def test_14_had_been_trading_above_both_averages(said4):
+    f = _one(said4, "moving_average", "ndx", section="desk_view")
+    assert "27611" in f.message
+
+
+def test_14_average_of_an_instrument_without_technicals(said4):
+    assert _one(said4, "moving_average", "sensex").section == "international"
+    assert _one(said4, "moving_average", "brent").section == "commodities"
+
+
+def test_14_bel20_among_the_nordics(said4):
+    assert _one(said4, "geography", "bel20").section == "europe"
+
+
+def test_14_ftse_mib_as_a_stoxx600_constituent(said4):
+    assert _one(said4, "constituent", "mib").section == "europe"
+
+
+def test_14_dax_gain_turned_into_a_loss(said4):
+    f = _one(said4, "gains_into_losses", "dax")
+    assert "+0.27%" in f.message
+
+
+def test_14_the_weeks_gains_and_worst_day_in_a_while(said4):
+    assert _one(said4, "no_history", section="international")
+    assert _one(said4, "no_history", section="tiktok")
+
+
+def test_14_credit_spreads_from_etf_prices(said4):
+    f = _one(said4, "credit_spread", section="tiktok")
+    assert f.severity == "warn"
+
+
+def test_14_every_measure_with_a_split_barometer(said4):
+    assert "6 of 12" in _one(said4, "every_measure").message
+
+
+def test_14_gilt_quoted_at_its_prior_close(said4):
+    f = _one(said4, "prior_level", "gilt10")
+    assert "5.22" in f.message
+
+
+_TECH = {"technicals": [{"key": "spx", "name": "S&P 500", "last": 7297.07,
+                         "ma50": 7560.99, "ma200": 7367.26,
+                         "vs_ma50_pct": -3.49, "vs_ma200_pct": -0.95}],
+         "us_equity": [{"key": "spx", "name": "S&P 500", "last": 7297.07,
+                        "prev": 7405.98, "chg": -1.47, "as_of": "2026-12-04"}],
+         "date": "2026-12-04"}
+
+
+@pytest.mark.parametrize("sentence", [
+    "Whether the S&P 500 regains its 200-day average of 7367.26, after closing 0.95% below it on Friday.",
+    "The S&P 500 closed 3.49% below its 50-day average and 0.95% below its 200-day average.",
+    "The number to watch: the S&P's 200-day average. The index just closed about one percent below it.",
+])
+def test_14_corrected_wording_passes(sentence):
+    ctx = claims.context(_TECH)
+    assert claims.moving_averages("watching", sentence, _TECH, ctx) == []
