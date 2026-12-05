@@ -19,6 +19,16 @@ compares it with the pack:
     weekday_dates    a date given with the wrong day of the week
     ahead_of         an index "ahead of" one that rose more
     suspect          a series marked suspect is not quoted
+    moving_averages  the side of a 50- or 200-day average the close is on,
+                     "holds its 200-day", "had been above", and averages of
+                     instruments the pack has none for
+    geography        an index named among markets it is not part of (Nordics)
+    constituents     an index called a constituent of another index
+    gains_into_losses "turned local gains into losses" against usd_returns
+    no_history       "the week's gains", "worst day in a while"
+    credit_spreads   spreads said to have moved, from ETF prices (a warning)
+    every_measure    "by every measure" against the risk barometer's split
+    prior_level      a level quoted that is the instrument's prior close
     interpretation   a cause, a support, a rotation or a change of regime
                      written as fact and not as the desk's reading (a
                      warning: it is rewritten, it never holds the note)
@@ -1125,10 +1135,286 @@ def interpretation(section, sentence, facts, ctx) -> list[Failure]:
     return []
 
 
+# ------------------------------------------------------- moving averages
+_MA = re.compile(r"\b(?P<w>50|200)-day(?: moving)? average", re.I)
+_ALL_OF = re.compile(r"\b(?:both|all|each)\b[^.;:]*\btheir\s*$", re.I)
+_SIDE_BEFORE = re.compile(r"\b(?P<side>above|below)\s+(?:its|their|the)\s*$", re.I)
+_MA_SIDE_OF_CLOSE = re.compile(
+    r"^(?:[^.;]|\.(?=\d)){0,40}?\b(?P<side>above|below)\s+(?:\w+'s\s+|today's\s+|the\s+|its\s+)?"
+    r"(?:close|closing level|last close)\b", re.I)
+_HOLDS = re.compile(r"\b(?:holds?|holding|held|defends?|defending|stays? above|"
+                    r"keeps? above|remains? above)\s+(?:its|the|their)\s*$", re.I)
+_WOULD_CLOSE = re.compile(r"\ba close (?P<side>above|below) (?:the|its) (?P<w>50|200)-day\b"
+                          r"[^.;]{0,30}?\bwould\b", re.I)
+_HAD_BEEN = re.compile(r"\bhad been (?:trading |closing |sitting |holding )?(?P<side>above|below)\b",
+                       re.I)
+
+
+def _last_named(sentence: str, earlier: list[str]):
+    for s in [sentence] + earlier[::-1]:
+        found = instruments(s)
+        if found:
+            return found[-1][2]
+    return None
+
+
+def moving_averages(section, sentence, facts, ctx) -> list[Failure]:
+    """A 50- or 200-day average: the pack must have it for the instrument,
+    and the side of it the close is on must be the one the sentence says."""
+    out = []
+    found = instruments(sentence)
+    tech, rows = ctx["tech"], ctx["rows"]
+
+    def fail(key, msg, expected, got):
+        out.append(Failure(CLAIMS, "moving_average", msg, section, sentence,
+                           expected=expected, found=got, series=key))
+
+    for m in _MA.finditer(sentence):
+        w = m.group("w")
+        head = sentence[:m.start()]
+        floor = _clause_start(sentence, m.start())
+        if _ALL_OF.search(head):
+            subjects = [k for p, _, k in found if floor <= p < m.start()]
+        else:
+            last = _before(found, m.start(), floor) or _before(found, m.start())
+            subjects = [last[2]] if last else []
+        subjects = [k for k in subjects if k in ctx["equity"] or k in rows]
+        for key in dict.fromkeys(subjects):
+            name = rows.get(key, {}).get("name", key)
+            t = tech.get(key)
+            if t is None or t.get(f"vs_ma{w}_pct") is None:
+                fail(key, f"The note gives {name} a {w}-day average; the pack has no "
+                          f"moving average for it.", "no moving average stated", m.group(0))
+                continue
+            vs = t[f"vs_ma{w}_pct"]
+            said = None
+            after = _MA_SIDE_OF_CLOSE.match(sentence[m.end():])
+            before = _SIDE_BEFORE.search(head)
+            if after:            # "the 200-day average, now 0.95% below the close"
+                said = "below" if after.group("side").lower() == "above" else "above"
+            elif before:         # "0.95% below its 200-day average"
+                said = before.group("side").lower()
+            if said and vs and (vs > 0) != (said == "above"):
+                fail(key, f"The note puts {name} {said} its {w}-day average; it closed "
+                          f"{abs(vs):.2f}% {'above' if vs > 0 else 'below'} it.",
+                     f"vs_ma{w}_pct {vs:+.2f}", sentence[m.start():m.end() + 40].strip())
+            if _HOLDS.search(head) and vs < 0:
+                fail(key, f"The note asks whether {name} holds its {w}-day average; it "
+                          f"already closed {abs(vs):.2f}% below it.",
+                     f"vs_ma{w}_pct {vs:+.2f}", _HOLDS.search(head).group(0).strip())
+            had = _HAD_BEEN.search(sentence, m.end())
+            prev, ma = rows.get(key, {}).get("prev"), t.get(f"ma{w}")
+            if had and prev and ma and abs(prev / ma - 1) > 0.003:
+                was = "above" if prev > ma else "below"
+                if had.group("side").lower() != was:
+                    fail(key, f"The note says {name} had been {had.group('side')} its {w}-day "
+                              f"average; its prior close, {prev:g}, was {was} it ({ma:g}).",
+                         f"prior close {was} the {w}-day average", had.group(0))
+    for m in _WOULD_CLOSE.finditer(sentence):
+        key = _last_named(sentence[:m.start()], ctx["earlier"])
+        t = tech.get(key) or {}
+        vs = t.get(f"vs_ma{m.group('w')}_pct")
+        if vs is not None and (vs < 0) == (m.group("side").lower() == "below"):
+            name = rows.get(key, {}).get("name", key)
+            fail(key, f"The note writes a close {m.group('side')} {name}'s "
+                      f"{m.group('w')}-day average as a possibility; it already closed "
+                      f"{abs(vs):.2f}% {m.group('side')} it.",
+                 f"vs_ma{m.group('w')}_pct {vs:+.2f}", m.group(0))
+    return out
+
+
+# ------------------------------------------------------------- geography
+_GROUPS = {"Nordic": {"omx"}}
+_GROUP_RE = re.compile(r"\b(?P<g>Nordic)s?\b")
+
+
+def geography(section, sentence, facts, ctx) -> list[Failure]:
+    """An index named as part of a group of markets it does not belong to."""
+    out = []
+    for m in _GROUP_RE.finditer(sentence):
+        stop = re.compile(r"[.;](?!\d)").search(sentence, m.end())
+        end = stop.start() if stop else len(sentence)
+        group = _GROUPS[m.group("g")]
+        for _, _, key in instruments(sentence[m.end():end]):
+            if key in ctx["equity"] and key not in group:
+                name = ctx["equity"][key].get("name", key)
+                out.append(Failure(
+                    CLAIMS, "geography",
+                    f"{name} is named among the {m.group('g')} markets; it is not one.",
+                    section, sentence, expected=f"{m.group('g')}: "
+                    + ", ".join(ctx["equity"].get(k, {}).get("name", k) for k in sorted(group)),
+                    found=name, series=key))
+    return out
+
+
+# ----------------------------------------------------------- constituents
+_CONSTITUENT = re.compile(r"'s\s+(?:\w+\s+){0,2}constituents?\b", re.I)
+
+
+def constituents(section, sentence, facts, ctx) -> list[Failure]:
+    """An index called a constituent of another index: the pack ranks
+    indices against each other, it holds no index's constituents."""
+    out = []
+    found = instruments(sentence)
+    for m in _CONSTITUENT.finditer(sentence):
+        parent = _before(found, m.start() + 1)
+        if not parent or parent[1] != m.start():
+            continue
+        subject = _before(found, parent[0], _clause_start(sentence, parent[0]))
+        if subject and subject[2] in ctx["equity"] and parent[2] in ctx["equity"]:
+            out.append(Failure(
+                CLAIMS, "constituent",
+                f"{ctx['equity'][subject[2]]['name']} is called a constituent of "
+                f"{ctx['equity'][parent[2]]['name']}: both are indices, and the pack "
+                f"ranks indices, not constituents.", section, sentence,
+                expected="ranked among the indices of its region",
+                found=sentence[parent[0]:m.end()], series=subject[2]))
+    return out
+
+
+# ------------------------------------------------- local gains into losses
+_INTO_LOSS = re.compile(r"\bgains?\b[^.;]{0,40}?\binto (?:a )?(?:dollar )?loss(?:es)?\b", re.I)
+
+
+def gains_into_losses(section, sentence, facts, ctx) -> list[Failure]:
+    """"Turned local gains into losses": every index cited must have risen
+    locally and fallen in dollars."""
+    m = _INTO_LOSS.search(sentence)
+    if not m:
+        return []
+    out = []
+    for _, _, key in instruments(sentence):
+        r = ctx["usd"].get(key)
+        if r and not (r["chg_local"] > 0 > r["chg_usd"]):
+            out.append(Failure(
+                CLAIMS, "gains_into_losses",
+                f"{r['name']} is cited as a local gain turned into a dollar loss; it went "
+                f"from {r['chg_local']:+.2f}% locally to {r['chg_usd']:+.2f}% in dollars.",
+                section, sentence, expected=f"chg_local {r['chg_local']:+.2f}%, "
+                f"chg_usd {r['chg_usd']:+.2f}%", found=m.group(0), series=key))
+    return out
+
+
+# ------------------------------------------------------------ no history
+_NO_HISTORY = re.compile(
+    r"\bthe week's (?:gains?|losses|advance|decline|rally)\b|"
+    r"\b(?:worst|best|biggest|largest|sharpest|steepest) (?:day|session|drop|fall|"
+    r"decline|gain|rally|selloff|sell-off)s? (?:in|since) (?:a while|some time|weeks|months|"
+    r"years|a month|a year|\w+ (?:weeks|months|years))\b|"
+    r"\bin a while\b", re.I)
+
+
+def no_history(section, sentence, facts, ctx) -> list[Failure]:
+    """A comparison with past weeks or sessions the pack does not hold (it
+    has the session, the month for factor spreads and the year to date)."""
+    if section == "fx":
+        return []
+    m = _NO_HISTORY.search(sentence)
+    if not m:
+        return []
+    return [Failure(CLAIMS, "no_history",
+                    f'"{m.group(0)}" compares with a past the pack does not hold: it has '
+                    f"the session, streaks, moving averages, the 52-week range and the "
+                    f"year to date.", section, sentence,
+                    expected="a figure of the pack", found=m.group(0))]
+
+
+# ---------------------------------------------------------- credit spreads
+_CREDIT_SPREAD = re.compile(
+    r"\bspreads?\b(?:\s+\([^)]*\))?\s+(?:\w+\s+){0,2}?(?:barely moved|did not move|have not moved|"
+    r"held|stayed|were|was|widened|tightened|narrowed|ticked|drifted|moved|"
+    r"compressed|blew out)\b|"
+    r"\b(?:lack of|no sign of|no|without) (?:credit )?spread (?:widening|stress)\b|"
+    r"\bspreads? (?:tighter|wider|flat|calm|steady)\b", re.I)
+_CREDIT_WORD = re.compile(r"\bcredit\b|\binvestment grade\b|\bhigh yield\b|\bjunk\b|"
+                          r"\bIG\b|\bHY\b|\bcorporate\b|\bHYG\b|\bLQD\b", re.I)
+_NOT_CREDIT = re.compile(r"\bBund|\bGilt|\bJGB|\bBono|\bBTP|\bOAT|\bsovereign|2s10s|5s30s|"
+                         r"3m10y|\bcurve\b|\bTreasury's|\bfactor spread|equal[- ]weight|"
+                         r"\bminus\b|\bbreakeven", re.I)
+_AHEAD_ONLY = re.compile(r"^(?:Whether|Watch|If)\b|\b(?:would|will|could|next)\b", re.I)
+
+
+def credit_spreads(section, sentence, facts, ctx) -> list[Failure]:
+    """Credit spreads said to have moved or held, when the pack holds credit
+    ETF prices and no spread. A warning: the sentence is rewritten, the note
+    is never held for it."""
+    if any(re.search(r"spread|OAS", r.get("name", ""), re.I)
+           for r in facts.get("credit") or []):
+        return []
+    m = _CREDIT_SPREAD.search(sentence)
+    if not m or _NOT_CREDIT.search(sentence) or _AHEAD_ONLY.search(sentence):
+        return []
+    if not (section == "credit" or _CREDIT_WORD.search(sentence)):
+        return []
+    return [Failure(CLAIMS, "credit_spread",
+                    "The note says what credit spreads did; the pack holds credit ETF "
+                    "prices (LQD, HYG, EMB...), not spreads, and those prices also move "
+                    "with Treasury yields.", section, sentence,
+                    expected="the ETFs' price changes", found=m.group(0), severity="warn")]
+
+
+# ---------------------------------------------------------- every measure
+_EVERY = re.compile(r"\b(?:by|on|across) (?:every|all) (?:the )?(?:measures?|gauges?|"
+                    r"indicators?|signals?)(?: we track)?\b", re.I)
+
+
+def every_measure(section, sentence, facts, ctx) -> list[Failure]:
+    """"By every measure": the risk barometer's components must all agree."""
+    m = _EVERY.search(sentence)
+    if m and not re.search(r"\brisk\b|\bsentiment\b", sentence, re.I):
+        return []
+    detail = (facts.get("risk_barometer") or {}).get("detail") or []
+    if not m or not detail:
+        return []
+    pos = sum(1 for d in detail if d.get("contribution", 0) > 0)
+    neg = sum(1 for d in detail if d.get("contribution", 0) < 0)
+    if pos and neg:
+        return [Failure(CLAIMS, "every_measure",
+                        f'"{m.group(0)}": the risk barometer\'s components disagree, '
+                        f"{neg} of {len(detail)} pulling it down and {pos} up.",
+                        section, sentence, expected=f"{neg} negative, {pos} positive",
+                        found=m.group(0))]
+    return []
+
+
+# ------------------------------------------------- a level that was the prior
+_FROM = re.compile(r"\b(?:from|was|were|previous|prior|before|yesterday|had been)\b[^.;]{0,25}$",
+                   re.I)
+
+
+def prior_level(section, sentence, facts, ctx) -> list[Failure]:
+    """A level quoted as the instrument's close or last print that is in
+    fact its prior one (the 4 December 2026 Gilt: 5.23% for 5.22%)."""
+    out = []
+    found = instruments(sentence)
+    for pos, v in figures(sentence):
+        subj = _before(found, pos, _clause_start(sentence, pos))
+        if not subj:
+            continue
+        r = ctx["rows"].get(subj[2]) or {}
+        last, prev = r.get("last"), r.get("prev")
+        if last is None or prev is None:
+            continue
+        text = sentence[pos:pos + 12]
+        dec = len(text.split()[0].rstrip("%,").split(".")[1]) if "." in text.split()[0] else 0
+        if dec == 0 or round(prev, dec) == round(last, dec):
+            continue
+        if round(v, dec) != round(prev, dec) or _FROM.search(sentence[:pos]):
+            continue
+        out.append(Failure(
+            CLAIMS, "prior_level",
+            f"The note quotes {r.get('name', subj[2])} at {v:g}, its prior close; its "
+            f"last is {round(last, dec):g}.", section, sentence,
+            expected=f"last {round(last, dec):g}", found=f"{v:g}", series=subj[2]))
+    return out
+
+
 # --------------------------------------------------------------------- run
 SENTENCE_CHECKS = (fx_direction, direction, streaks, rankings, membership,
                    dollar_terms, correlations, spreads, closed_markets, calendar,
-                   weekday_dates, ahead_of, suspect, interpretation)
+                   weekday_dates, ahead_of, suspect, moving_averages, geography,
+                   constituents, gains_into_losses, no_history, credit_spreads,
+                   every_measure, prior_level, interpretation)
 
 
 def context(facts: dict) -> dict:
