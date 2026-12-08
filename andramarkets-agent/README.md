@@ -282,7 +282,12 @@ seconds it added.
 ### What the fact pack says about itself
 
 `facts_YYYYMMDD.json` is meant to be audited without the code. Fields are
-only ever added to it, never renamed or removed.
+only ever added to it, never renamed or removed, except where the client's
+review asked for it: on 8 December 2026 the root lists `series_off_session`,
+`series_not_yet_published`, `series_without_print`, `series_pending`,
+`series_late` and `off_session_reasons`, each region's `closed`, the
+calendar's `prior` and `spx_correlation_window.sessions` were replaced by
+the fields below.
 
 - **Precision.** Every figure is computed from unrounded values and rounded
   once, for display: prices to 2 decimals, currency pairs (and XRP) to 4,
@@ -305,7 +310,39 @@ only ever added to it, never renamed or removed.
   whether the session's figure is there (`available`, `pending`, `late`,
   `missing`). `off_session` is true only when the market held no session; a
   figure its source publishes later is `pending`, never off session.
-  `series_pending`, `series_late` and `series_status` list them at the root.
+  `series_status` at the root is the one list: every series with both
+  statuses. Each region of `global_equities` lists the indices it leaves out
+  in `excluded`, each with its `reason` (`holiday` or `closed`: the market
+  did not trade; `pending`, `late`, `missing`: it traded and its close was
+  not there). An NZX 50 a day late is `late`, never closed.
+- **Correlations.** `spx_correlation_window` gives `lookback_sessions` (60
+  NYSE sessions of the S&P 500, never 60 calendar days), `start`, `end`,
+  `return_definition` (close to close, %) and `alignment` (only days both
+  markets traded, never filled), and for each index `first_obs`, `last_obs`,
+  `n_prices`, `n_returns` and `effective_pairs`.
+- **24-hour markets.** Currencies and digital assets have no close: each is
+  taken at 16:00 New York (`snapshot_at`, `andra/snapshot_time.py`). `prev`
+  is the same time on the session before, read from that day's export in
+  `data/history/`, so it is the figure published then. Every row has
+  `prev_as_of`; where `prev` is not what the last export published for that
+  day, `prev_basis` says why (`fixing change`, `rebuilt`, `revision`).
+  `verifiers/continuity.py` lists every difference between two consecutive
+  exports.
+- **Curve.** `curve.move_type` is "parallel rise/decline" only when every
+  tenor moved the same way and within 2bp of each other; otherwise it says
+  how ("broad decline, smaller at the long end", "belly higher, ends
+  unchanged").
+- **Calendar figures.** Each event has `release_date` and, for a macro
+  release, `reference_period`; `prior_period` is the figure of the period
+  before (the site's Previous), `previous_estimate` the earlier estimate of
+  the same period, with `previous_estimate_release` (its date and event).
+- **History and sources.** A sent note writes `data/history/YYYY-MM-DD.json`
+  (each series' published `last`, `as_of`, `snapshot_at`, and the day's
+  labels); every run writes `data/raw/YYYY-MM-DD/sources.jsonl`, one line per
+  series and response: the request (never a key), `received_at`, the SHA-256
+  and size of the response and its last observations. The workflow commits
+  both back. "Turned", "flipped" and "moved into" are checked against the
+  labels of the last export (`previous_labels`): unchanged, the note fails.
 - **Methodology.** `methodology` at the root gives the rounding rule, the
   moving averages (window, closes used, session's close included), the
   futures contract and roll rule, the regional averages (simple mean, with

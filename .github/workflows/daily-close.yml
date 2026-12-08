@@ -111,6 +111,10 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           [ -f .edition ] && git add .edition
           [ -f .last_published ] && git add .last_published
+          # What each export published (prev and labels for the next run)
+          # and what each source answered (data/raw/YYYY-MM-DD/).
+          [ -d data/history ] && git add data/history
+          [ -d data/raw ] && git add data/raw
           git diff --cached --quiet || git commit -m "Update publish state [skip ci]"
           git push
 

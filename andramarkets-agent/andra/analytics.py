@@ -109,23 +109,60 @@ def curve(mf: MarketFrame, exact: bool = False) -> dict:
     return out
 
 
-def move_type(v: list) -> str:
-    """The curve's move from its daily changes in bp, short tenor first.
+_TENOR = ("2-year", "5-year", "10-year", "30-year")
+# Names for a set of tenors (2y, 5y, 10y, 30y by position) that move together.
+_GROUP = {(0,): "short end", (3,): "long end", (1, 2): "belly", (0, 3): "ends",
+          (0, 1): "front end", (2, 3): "long end", (0, 1, 2): "front end and belly",
+          (1, 2, 3): "belly and long end", (1,): "5-year", (2,): "10-year",
+          (0, 2): "2-year and 10-year", (1, 3): "5-year and 30-year"}
+PARALLEL_BP = 2.0
 
-    Bull when every yield fell or held, bear when every yield rose or held,
-    twist when the ends moved in opposite directions; steepening or flattening
-    from the long end against the short. Every steepening was once labelled
-    "bear steepening", so notes on days when all yields fell called the move
-    bearish (13 notes between September and November 2026).
+
+def move_type(v: list) -> str:
+    """The curve's move from its daily changes in bp, 2-year, 5-year,
+    10-year, 30-year.
+
+    "parallel" only when every tenor moved the same way and the largest and
+    smallest move are at most PARALLEL_BP apart. Otherwise the move is
+    described: where it went (a broad rise or decline, or which part of the
+    curve rose, fell or held) and, when the two ends moved differently, the
+    bull or bear steepening, flattening or twist it amounts to. On 3 December
+    2026 the 2-year and 30-year held while the 5-year and 10-year rose 1bp,
+    and the export called it a parallel shift.
     """
-    if max(v) - min(v) < 3:
-        return "parallel shift"
+    v = [round(float(x), 1) for x in v]
+    up, down = all(x > 0 for x in v), all(x < 0 for x in v)
+    if all(x == 0 for x in v):
+        return "unchanged"
+    if (up or down) and max(v) - min(v) <= PARALLEL_BP:
+        return f"parallel {'rise' if up else 'decline'}"
+    if up or down:
+        word = "rise" if up else "decline"
+        a, z = abs(v[0]), abs(v[-1])
+        mid = [abs(x) for x in v[1:-1]]
+        if z < a:
+            where = "smaller at the long end"
+        elif z > a:
+            where = "larger at the long end"
+        else:
+            where = ("largest in the belly" if min(mid) > a else
+                     "smallest in the belly" if max(mid) < a else "uneven")
+        text = f"broad {word}, {where}"
+    else:
+        parts = []
+        for name, test in (("higher", lambda x: x > 0), ("lower", lambda x: x < 0),
+                           ("unchanged", lambda x: x == 0)):
+            idx = tuple(i for i, x in enumerate(v) if test(x))
+            if idx:
+                parts.append(((name == "unchanged", idx[0]),
+                              f"{_GROUP.get(idx, ' and '.join(_TENOR[i] for i in idx))} {name}"))
+        text = ", ".join(p for _, p in sorted(parts))   # what moved first
+    if v[-1] == v[0]:
+        return text
     shape = "steepening" if v[-1] > v[0] else "flattening"
-    if all(x <= 0 for x in v):
-        return f"bull {shape}"
-    if all(x >= 0 for x in v):
-        return f"bear {shape}"
-    return f"twist {shape}"
+    kind = ("bull" if all(x <= 0 for x in v) else "bear" if all(x >= 0 for x in v)
+            else "twist")
+    return f"{text} ({kind} {shape})"
 
 
 def movers(mf: MarketFrame, block: str = "watchlist", n: int = 5) -> dict:
@@ -152,9 +189,27 @@ def fresh_extremes(mf: MarketFrame) -> dict:
             "as_of": target}
 
 
-def cross_correlation(mf: MarketFrame, keys: list[str], n: int = 60) -> pd.DataFrame:
-    keys = [k for k in keys if k in mf.px.columns]
-    return mf.px[keys].pct_change().tail(n).corr().round(2)
+CORR_SESSIONS = 60
+CORR_RETURN = "close-to-close percentage change, each series on its own sessions"
+CORR_ALIGNMENT = ("a pair is a day both markets traded; a day either was closed "
+                  "is left out, never filled")
+
+
+def session_returns(mf: MarketFrame, keys: list[str], n: int = CORR_SESSIONS) -> pd.DataFrame:
+    """Each series' daily change on its own sessions, on the last n sessions
+    of the S&P 500 (NYSE). A day a market did not trade is NaN, so a pair is
+    only a day both traded. Until 8 December 2026 the window was the last n
+    rows of the forward-filled frame, which runs on every day any market
+    trades (digital assets: every day): "60 sessions" from 5 October to
+    3 December 2026 held 43 NYSE sessions."""
+    spx = mf.closes("spx")
+    days = spx.pct_change().dropna().index[-n:]
+    return pd.DataFrame({k: mf.closes(k).pct_change().reindex(days) * 100
+                         for k in keys if not mf.closes(k).empty}, index=days)
+
+
+def cross_correlation(mf: MarketFrame, keys: list[str], n: int = CORR_SESSIONS) -> pd.DataFrame:
+    return session_returns(mf, keys, n).corr().round(2)
 
 
 def horizon_matrix(mf: MarketFrame, keys: list[str]):
@@ -184,8 +239,11 @@ def _move(r, rnd=round) -> dict:
 def global_equities(mf: MarketFrame, exact: bool = False) -> dict:
     """Region by region: how many indices rose and fell, the average move,
     and the best and worst index. Only indices that printed for the session
-    reported on count; the rest are listed as closed, which means a holiday
-    or a close not yet available (off_session_reasons says which). The
+    reported on count; the rest are listed in excluded, each with the reason
+    (holiday, closed, pending, late or missing, filled in from series_status
+    by verifiers.freshness.stamp_status). Until 8 December 2026 they were
+    listed as "closed", and the NZX 50, a day late on every run, read as a
+    market that did not trade. The
     average is the simple mean of the counted indices' session changes;
     constituents lists every index of the region with the date of its print
     and whether it was counted."""
@@ -197,8 +255,9 @@ def global_equities(mf: MarketFrame, exact: bool = False) -> dict:
         if d.empty:
             continue
         live = d[d["date"] == target]
-        closed = d[d["date"] != target]["name"].tolist()
-        row = {"region": label, "indices": int(len(live)), "closed": closed,
+        excluded = [{"key": k, "name": r["name"], "as_of": r["date"], "reason": None}
+                    for k, r in d[d["date"] != target].iterrows()]
+        row = {"region": label, "indices": int(len(live)), "excluded": excluded,
                "as_of": target if not live.empty else None,
                "constituents": [{"key": k, "name": r["name"], "as_of": r["date"],
                                  "counted": r["date"] == target}
@@ -226,25 +285,46 @@ def global_equities(mf: MarketFrame, exact: bool = False) -> dict:
 SPX_CORR_KEYS = ["sx5e", "stoxx600", "ftse", "nky", "hsi", "shcomp", "ibov", "tsx"]
 
 
-def spx_correlation(mf: MarketFrame, n: int = 60, exact: bool = False) -> dict:
+def spx_correlation(mf: MarketFrame, n: int = CORR_SESSIONS, exact: bool = False) -> dict:
     """Correlation of the S&P 500's daily returns with each region's
-    benchmark over the trailing n sessions, same calendar day."""
-    keys = [k for k in ["spx"] + SPX_CORR_KEYS if k in mf.px.columns]
-    c = mf.px[keys].pct_change().tail(n).corr()
-    if "spx" not in c.columns:
+    benchmark over the last n S&P 500 sessions, on the days both traded
+    (session_returns)."""
+    r = session_returns(mf, ["spx"] + SPX_CORR_KEYS, n)
+    if "spx" not in r.columns:
         return {}
+    c = r.corr()
     return {str(mf.snap.at[k, "name"]): _rounder(exact)(float(c.at["spx", k]), 2)
             for k in SPX_CORR_KEYS if k in c.columns and k in mf.snap.index
             and pd.notna(c.at["spx", k])}
 
 
-def spx_correlation_window(mf: MarketFrame, n: int = 60) -> dict:
-    """The sessions spx_correlation_60d is measured over."""
-    if "spx" not in mf.px.columns:
+def spx_correlation_window(mf: MarketFrame, n: int = CORR_SESSIONS) -> dict:
+    """What spx_correlation_60d is measured over: the S&P 500's last n
+    sessions (lookback_sessions) and, for each index, the dates and number
+    of the pairs actually used (effective_pairs), which is fewer when that
+    market was closed on some of those days."""
+    r = session_returns(mf, ["spx"] + SPX_CORR_KEYS, n)
+    if "spx" not in r.columns or r.empty:
         return {}
-    idx = mf.px[["spx"]].pct_change().tail(n).index
-    return {"start": idx[0].date().isoformat(), "end": idx[-1].date().isoformat(),
-            "sessions": int(len(idx)), "as_of": idx[-1].date().isoformat()}
+    out = {"lookback_sessions": n, "calendar": "NYSE sessions of the S&P 500",
+           "start": r.index[0].date().isoformat(), "end": r.index[-1].date().isoformat(),
+           "as_of": r.index[-1].date().isoformat(),
+           "return_definition": CORR_RETURN, "alignment": CORR_ALIGNMENT, "pairs": {}}
+    for k in SPX_CORR_KEYS:
+        if k not in r.columns or k not in mf.snap.index:
+            continue
+        both = r[["spx", k]].dropna()
+        if both.empty:
+            continue
+        # The closes the pairs' returns are taken from: each pair's day and
+        # the market's own close before it.
+        s = mf.closes(k)
+        used = set(both.index) | {s.index[s.index.get_loc(d) - 1] for d in both.index}
+        out["pairs"][str(mf.snap.at[k, "name"])] = {
+            "first_obs": both.index[0].date().isoformat(),
+            "last_obs": both.index[-1].date().isoformat(),
+            "n_prices": len(used), "n_returns": len(both), "effective_pairs": len(both)}
+    return out
 
 
 def sovereign_spreads(mf: MarketFrame, exact: bool = False) -> list[dict]:
@@ -552,6 +632,11 @@ def methodology(mf: MarketFrame | None = None) -> dict:
                                        "when both yields printed for it"},
         "curve_slopes": {"formula": "100 x (long yield - short yield)",
                          "unit": "basis points"},
+        "curve_move_type": f"parallel only when the 2-, 5-, 10- and 30-year yields "
+                           f"all moved the same way and at most {PARALLEL_BP:g}bp apart; "
+                           "otherwise where the curve rose, fell or held, and the "
+                           "bull or bear steepening, flattening or twist when the "
+                           "2-year and 30-year moved differently",
         "extremes": "an instrument is listed only when its close of the session "
                     "equals its 52-week high or low (last == high52 or last == "
                     "low52, unrounded, same closes as its row)",
@@ -560,8 +645,13 @@ def methodology(mf: MarketFrame | None = None) -> dict:
         "usd_returns": "(1 + local change) x (1 + currency change against the "
                        "dollar) - 1, both of the session reported on",
         "factor_spreads": "difference of the two returns, in percentage points",
-        "spx_correlation_60d": "Pearson correlation of daily percentage changes "
-                               "over the sessions in spx_correlation_window",
+        "spx_correlation_60d": {
+            "formula": "Pearson correlation of daily returns with the S&P 500's",
+            "lookback_sessions": f"the last {CORR_SESSIONS} NYSE sessions of the S&P 500",
+            "return_definition": CORR_RETURN, "alignment": CORR_ALIGNMENT,
+            "effective_pairs": "the pairs actually used, per index "
+                               "(spx_correlation_window.pairs); fewer than "
+                               "lookback_sessions when that market was closed"},
         "status": {
             "market_status": {"open": "the market held a session on the date reported on",
                               "holiday": "a weekday on which the market held no session",
@@ -573,7 +663,14 @@ def methodology(mf: MarketFrame | None = None) -> dict:
                                        "the figure later; the row is the prior print",
                             "late": "the market traded and the print should be "
                                     "there; the row is the prior print",
-                            "missing": "no print at all (series_without_print)"},
+                            "missing": "no print at all"},
+            "series_status": "every series of the pack with its market_status and "
+                             "data_status: the one list of what printed and why "
+                             "not",
+            "excluded": "global_equities.regions[].excluded: the region's indices "
+                        "left out of its counts, each with the reason (holiday or "
+                        "closed: the market did not trade; pending, late or "
+                        "missing: it traded and its close was not there)",
             "off_session": "true only when the market held no session on the date "
                            "reported on; never used for pending or late data",
         },
@@ -582,6 +679,14 @@ def methodology(mf: MarketFrame | None = None) -> dict:
                        "time": "the exchange's own timestamp of the print, where given"},
         "calendar": {"timezone": "event times are New York time (America/New_York); "
                                  "time_utc is the same instant in UTC",
+                     "release_date": "the date the figure is published",
+                     "reference_period": "the period the figure measures (Q3 2026, "
+                                         "Oct 2026), when the release names one",
+                     "prior_period": "the figure for the period before "
+                                     "reference_period, as last published",
+                     "previous_estimate": "an earlier estimate of reference_period "
+                                          "itself (a flash before an update), with "
+                                          "the release it came from; null when none",
                      "verified": "true when the date and time match the releasing "
                                  "body's own schedule (official_source), unchecked "
                                  "when that schedule could not be read or the body "
@@ -594,7 +699,9 @@ def methodology(mf: MarketFrame | None = None) -> dict:
 
 
 # Per row: fields added when the snapshot has them (a futures contract).
-_ROW_OPTIONAL = ("contract", "contract_last", "contract_prev")
+# A 24-hour market: the time it is taken at and where its prev comes from
+# (andra.snapshot_time).
+_ROW_OPTIONAL = ("contract", "contract_last", "contract_prev", "snapshot_at", "prev_basis")
 
 
 def fact_pack(mf: MarketFrame) -> dict:
@@ -608,8 +715,8 @@ def fact_pack(mf: MarketFrame) -> dict:
     """
     target = mf.asof.isoformat()
 
-    def blk(name, cols=("name", "last", "prev", "chg", "ytd", "high52", "low52",
-                        "date", "time", "retrieved_at")):
+    def blk(name, cols=("name", "last", "prev", "prev_as_of", "chg", "ytd", "high52",
+                        "low52", "date", "time", "retrieved_at")):
         d = mf.block(name)
         if d.empty:
             return []
@@ -633,7 +740,6 @@ def fact_pack(mf: MarketFrame) -> dict:
         "us_equity", "sectors", "factors", "europe", "apac", "americas", "emea", "curve",
         "breakevens", "sovereigns", "credit", "fx", "commodities", "volatility",
         "digital")}
-    off = sorted(r["key"] for rows in blocks.values() for r in rows if r["off_session"])
 
     exact = {
         "date": target,
@@ -658,10 +764,10 @@ def fact_pack(mf: MarketFrame) -> dict:
         "credit": blocks["credit"], "fx": blocks["fx"],
         "commodities": blocks["commodities"], "volatility": blocks["volatility"],
         "digital": blocks["digital"],
-        "series_without_print": mf.missing,
-        "series_not_yet_published": getattr(mf, "stale", []),
-        # Every row above whose own print date is not `date`.
-        "series_off_session": off,
+        # Completed for every series, with each market's calendar, by
+        # verifiers.freshness.stamp_status.
+        "series_status": {k: {"market_status": None, "data_status": "missing"}
+                          for k in mf.missing},
     }
     pack = round_facts(exact)
     pack["calc"] = calc_of(exact)

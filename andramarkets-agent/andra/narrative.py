@@ -121,6 +121,11 @@ note is not published while one fails. So:
   sessions up, -1 is a single session down. An instrument without that figure
   gets no "straight", "consecutive", "in a row" or "keeps falling". A streak
   was broken only when prior_streak_sessions says there was one.
+- "Turned", "flipped" and "moved into" say a label changed: the risk
+  barometer's label, a curve slope's sign, a side of a moving average, a
+  run's direction. Use them only when previous_labels (the last export's
+  labels) gives another label for it than today's pack; otherwise say what
+  it is ("stayed Defensive", "remained inverted").
 - "Led", "best", "worst", "laggard", "weakest", "widest", "tightest" have to
   be true of the whole table they are about, not of the names you picked.
 - Only the instruments listed in extremes are at a 52-week high or low: the
@@ -131,8 +136,10 @@ note is not published while one fails. So:
   reading" or "we see", or it is sent back.
 - In dollar terms an index did worse than locally only when chg_usd is below
   chg_local.
-- spx_correlation_60d is measured over 60 sessions: say so whenever you quote
-  it, and never present it as how markets moved today.
+- spx_correlation_60d is measured over the S&P 500's last 60 sessions, on
+  the days both markets traded (spx_correlation_window.pairs gives each
+  index's effective_pairs): say so whenever you quote it, and never present
+  it as how markets moved today.
 - A spread narrows when it moves toward zero: a spread of -18bp that goes to
   -22bp has widened.
 - Moving averages: technicals.vs_ma50_pct and vs_ma200_pct are the close
@@ -168,15 +175,19 @@ the most important section: write it in full.
 
 ===watching===
 Five concrete catalysts for the next 24 hours, across regions. When calendar
-has events, take them from it with their time (New York) and region, and the
-prior figure where one is given. One per line.
+has events, take them from it with their time (New York) and region, and
+their figures where given: prior_period is the figure for the period before
+reference_period ("Q2 was +0.6%"); previous_estimate is an earlier estimate
+of reference_period itself ("the flash estimate was +0.4%"). Never call one
+the other. One per line.
 
 ===international===
 Two paragraphs: the global relay. How Asia-Pacific closed, what Europe did
 with it, and what New York added. Use global_equities: each region's average
 move, its advancers and decliners, its best and worst index. Name any market
-in its closed list, worded as COVERAGE says: that list also holds markets
-that traded but whose close was not yet available. Say how closely the S&P
+in its excluded list, worded by its reason: only "holiday" or "closed" means
+it did not trade; "pending", "late" or "missing" means it traded and its
+close was not yet available, so give its last figure with its as_of. Say how closely the S&P
 500 has tracked the other regions
 (spx_correlation_60d) when it explains the day. Where the currency changed
 the result for a dollar investor, say so from usd_returns (chg_usd against
@@ -290,7 +301,8 @@ def _strip_names(text: str) -> str:
 _NOT_FOR_WRITER = {"calc", "methodology", "retrieved_at", "export_at", "inputs",
                    "constituents", "window", "contract", "contract_last",
                    "contract_prev", "series_status", "calendar_removed",
-                   "time_utc", "official_source", "corrected_from"}
+                   "time_utc", "official_source", "corrected_from",
+                   "prev_as_of", "prev_basis", "snapshot_at"}
 
 
 def for_writer(facts: dict) -> dict:

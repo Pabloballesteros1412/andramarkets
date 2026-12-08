@@ -24,7 +24,7 @@ FACTS = {
     "breadth": {"advancers": 14, "decliners": 10, "unchanged": 2,
                 "ratio": 1.4, "dispersion": 1.85},
     "extremes": {"highs": ["AAPL"], "lows": []},
-    "series_without_print": ["vstoxx"], "series_not_yet_published": [],
+    "series_status": {"vstoxx": {"market_status": None, "data_status": "missing"}},
 }
 
 

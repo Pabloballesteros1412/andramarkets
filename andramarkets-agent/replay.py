@@ -188,8 +188,18 @@ def archived_frame(facts: dict):
                  for r in rows if r.get("key") in cols and r.get("contract")}
     snap = snapshot(raw, times, retrieved, contracts)
     return MarketFrame(px=raw.ffill(), snap=snap, asof=target.date(),
-                       missing=list(facts.get("series_without_print", [])),
-                       stale=list(facts.get("series_not_yet_published", [])))
+                       missing=_with_status(facts, ("missing",), "series_without_print"),
+                       stale=_with_status(facts, ("pending", "late"),
+                                          "series_not_yet_published"))
+
+
+def _with_status(facts: dict, data_status: tuple, old: str) -> list[str]:
+    """Keys whose series_status has one of `data_status`; an archive from
+    before 8 December 2026 listed them under `old`."""
+    if "series_status" not in facts:
+        return list(facts.get(old, []))
+    return [k for k, s in facts["series_status"].items()
+            if s.get("data_status") in data_status]
 
 
 def pin_to_archive(mf, facts: dict):

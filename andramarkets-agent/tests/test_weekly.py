@@ -53,7 +53,7 @@ def facts(day, spx, spx_chg, ten, ten_chg, xlk=200.0, xlk_chg=0.5):
             "treasury_curve": [row("ust10y", "10 year", ten, ten_chg)],
             "fx": [row("eurusd", "EUR/USD", 1.15, 0.1)],
             "risk_barometer": {"score": 0.2, "label": "Neutral"},
-            "series_not_yet_published": []}
+            "series_status": {}}
 
 
 def chain(start, moves):
@@ -149,7 +149,7 @@ def test_a_close_that_does_not_follow_from_the_day_before_is_left_out():
 def test_a_late_print_the_day_before_is_not_a_break():
     snaps, _ = week_of_oct_16()
     next(s for s in snaps if s.label == dt.date(2026, 10, 15)) \
-        .facts["series_not_yet_published"] = ["xlk"]
+        .facts["series_status"] = {"xlk": {"market_status": "open", "data_status": "late"}}
     _friday(snaps).facts["sectors"][0].update(last=150.0, chg=2.0)
     f = weekly.week_facts(resolved(snaps), dt.date(2026, 10, 16))
     assert f["week"]["left_out"] == []

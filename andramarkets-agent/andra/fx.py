@@ -176,7 +176,9 @@ def fx_facts(mf) -> dict:
     target = mf.asof.isoformat()
     policy, banks_missing = policy_rates(mf)
     fed = policy.get("USD")
-    ust2y = mf.px["ust2y"].diff() if "ust2y" in mf.px.columns else None
+    # Own sessions on both sides: the forward-filled frame runs every day
+    # (digital assets) and would pair weekend zeros.
+    ust2y = mf.closes("ust2y").diff() if "ust2y" in mf.px.columns else None
     day = lambda k: str(mf.snap.at[k, "date"]) if k in mf.snap.index else None  # noqa: E731
 
     pairs, missing = [], []
@@ -194,7 +196,7 @@ def fx_facts(mf) -> dict:
         # What the row is computed from, each with the date of its print.
         inputs = [{"key": key, "as_of": str(r["date"])}]
         if ust2y is not None:
-            joined = pd.concat([s.pct_change(), ust2y], axis=1).dropna().tail(60)
+            joined = pd.concat([mf.closes(key).pct_change(), ust2y], axis=1).dropna().tail(60)
             if len(joined) > 20:
                 corr = _r(joined.iloc[:, 0].corr(joined.iloc[:, 1]), 2)
                 inputs.append({"key": "ust2y", "as_of": day("ust2y")})
@@ -225,6 +227,9 @@ def fx_facts(mf) -> dict:
                 inputs.append({"key": BANKS["USD"][0], "as_of": fed["as_of"]})
         else:
             row["policy"] = None
+        for f in ("snapshot_at", "prev_basis"):      # andra.snapshot_time
+            if f in r.index and isinstance(r[f], str):
+                row[f] = r[f]
         row["inputs"] = inputs
         pairs.append(row)
 

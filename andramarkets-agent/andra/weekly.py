@@ -184,7 +184,9 @@ def broken_chains(pairs: list[tuple[Snapshot, Snapshot]]) -> dict[str, str]:
     (Asian indices and FRED series, most days). Returns key -> name."""
     units, out = _units(), {}
     for before, after in pairs:
-        late = set(before.facts.get("series_not_yet_published", []))
+        late = set(before.facts.get("series_not_yet_published", [])) | {
+            k for k, s in (before.facts.get("series_status") or {}).items()
+            if s.get("data_status") != "available"}
         prev = {r["key"]: r for b in CLOSING_BLOCKS for r in before.facts.get(b, [])
                 if r["key"] not in late and not r.get("off_session")
                 and r.get("data_status", "available") == "available"}
@@ -417,22 +419,86 @@ def site_calendar(friday: dt.date, pages: dict[str, str] | None = None,
             "source": f"{SITE_URL}/calendar/week/{monday.isoformat()}/"}
 
 
+# What a release says about the period it measures, and which estimate it is.
+_PERIOD = re.compile(r"\b(?:Q[1-4] \d{4}|H[12] \d{4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|"
+                     r"Sep|Oct|Nov|Dec)[a-z]* \d{4}|week (?:to|ending) \d{1,2} \w+(?: \d{4})?)",
+                     re.I)
+_STAGE = re.compile(r"\b(?:preliminary|prelim|flash|advance|update|second|third|final|"
+                    r"revised|revision|estimate)\b", re.I)
+HISTORY_WEEKS = 10     # how far back an earlier estimate of the same period is looked for
+
+
+def _family(title: str) -> str:
+    """The indicator a release belongs to, whichever estimate it is: "GDP,
+    update, Q3 2026" and "GDP and employment, flash, Q3 2026" are both GDP."""
+    head = title.split(",")[0]
+    head = _PERIOD.sub("", _STAGE.sub("", head))
+    return re.split(r"\s+and\s+", head.strip(), maxsplit=1)[0].strip().lower()
+
+
+def reference_period(title: str) -> str | None:
+    m = _PERIOD.search(title)
+    return m.group(0) if m else None
+
+
+def _week_page(monday: dt.date, pages: dict[str, str] | None) -> str | None:
+    key = monday.isoformat()
+    try:
+        return pages[key] if pages is not None else _fetch(f"{SITE_URL}/calendar/week/{key}/")
+    except Exception as e:  # noqa: BLE001
+        log.warning("Site calendar unavailable for the week of %s: %s", key, e)
+        return None
+
+
+def previous_estimates(events: list[dict], pages: dict[str, str] | None = None) -> None:
+    """previous_estimate on each event: the figure published by the latest
+    earlier release of the same indicator, region and reference period (a
+    flash before an update, an advance estimate before a second one), from
+    the site's past weeks. None when there was no earlier release.
+
+    The site's "Previous" column is the prior period's figure. On 4 December
+    2026 the pack gave "GDP, update, Q3 2026" for the euro area a prior of
+    +0.6% q/q, which is the second quarter; the third quarter's flash
+    estimate, published on 30 October and 13 November, was +0.4%."""
+    todo = [e for e in events if e.get("reference_period")]
+    for e in events:
+        e.setdefault("previous_estimate", None)
+    if not todo:
+        return
+    first = min(dt.date.fromisoformat(e["date"]) for e in todo)
+    monday = first - dt.timedelta(days=first.weekday())
+    past = []
+    for w in range(HISTORY_WEEKS + 1):
+        page = _week_page(monday - dt.timedelta(weeks=w), pages)
+        if page:
+            past += [r for r in parse_calendar(page) if r["actual"]]
+    for e in todo:
+        same = [r for r in past
+                if r["date"] and r["date"] < e["date"] and r["country"] == e["region"]
+                and reference_period(r["title"]) == e["reference_period"]
+                and _family(r["title"]) == _family(e["event"])]
+        if same:
+            r = max(same, key=lambda r: r["date"])
+            e["previous_estimate"] = r["actual"]
+            e["previous_estimate_release"] = {"date": r["date"], "event": r["title"]}
+
+
 def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None = None,
                    max_rows: int = 12) -> list[dict]:
     """The daily close's calendar: every High or Medium event dated after the
     session reported on and up to the next NYSE session, High first, from
-    the site's calendar week pages. [] when they cannot be read."""
+    the site's calendar week pages. [] when they cannot be read.
+
+    Each event carries release_date (its date), reference_period (the
+    period it measures, when its title says), prior_period (the site's
+    "Previous": the figure for the period before) and previous_estimate (an
+    earlier estimate of the same period, see previous_estimates)."""
     rows = []
     for monday in sorted({d - dt.timedelta(days=d.weekday())
                           for d in (session + dt.timedelta(days=1), nxt)}):
-        key = monday.isoformat()
-        try:
-            page = pages[key] if pages is not None else _fetch(
-                f"{SITE_URL}/calendar/week/{key}/")
-        except Exception as e:  # noqa: BLE001
-            log.warning("Site calendar unavailable for the week of %s: %s", key, e)
-            continue
-        rows += parse_calendar(page)
+        page = _week_page(monday, pages)
+        if page is not None:
+            rows += parse_calendar(page)
     keep = [r for r in rows
             if r["date"] and session.isoformat() < r["date"] <= nxt.isoformat()
             and r["imp"] in ("High", "Medium")
@@ -441,10 +507,16 @@ def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None 
     # page's own order, which is chronological.
     picked = sorted(range(len(keep)), key=lambda i: keep[i]["imp"] != "High")[:max_rows]
     keep = [keep[i] for i in sorted(picked)]
-    return [{"date": r["date"], "time": r["time"], "event": r["title"],
-             "region": r["country"], "consensus": "", "prior": r["previous"],
-             "importance": r["imp"], "values": r["values"]}
-            for r in keep]
+    out = [{"date": r["date"], "release_date": r["date"], "time": r["time"],
+            "event": r["title"], "region": r["country"],
+            "reference_period": reference_period(r["title"]) if r["type"] == "macro" else None,
+            "consensus": "", "prior_period": r["previous"],
+            "importance": r["imp"], "values": _values(r["previous"])}
+           for r in keep]
+    previous_estimates(out, pages)
+    for e in out:
+        e["values"] += _values(e["previous_estimate"] or "")
+    return out
 
 
 # ---------------------------------------------------------------- writing
