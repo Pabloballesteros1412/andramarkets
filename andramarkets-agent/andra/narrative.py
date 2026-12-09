@@ -86,7 +86,12 @@ than the S&P 500. A factor spread named "A minus B" above zero favours A.
 "Cut" or "eased" only for a bank whose move is negative, "hiked" or
 "tightened" only for a positive one. A 52-week high or low "for USD/XXX" is
 the pair's own (extremes). Mention no auction, speech, earnings or other
-event that is not in the calendar.
+event that is not in the calendar. The pack has no position or flow data:
+crowded trades, unwinding, positioning or flows may be offered only as one
+possible explanation, saying that testing it would take position or flow
+data. Call a relationship "usual" (bitcoin with equities, gold with the
+dollar), or say it broke, only with cross_asset_correlation_60d, quoting it
+as a 60-session correlation.
 
 NUMBER STYLE
 Percentages to two decimals with a sign: +0.84%, -1.23%. Rate moves in basis

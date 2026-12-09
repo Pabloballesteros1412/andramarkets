@@ -276,3 +276,65 @@ def test_a_row_says_whether_its_time_was_observed():
     snap = snapshot(raw, times={"spx": "2026-12-07T16:00:00-05:00"})
     assert snap.at["spx", "time_basis"] == "observed"
     assert snap.at["ftse", "time_basis"] == "date_only" and snap.at["ftse", "time"] is None
+
+
+# 5. Wording: sentences of the 7 December note, each against its own pack.
+from verifiers import claims                            # noqa: E402
+
+DEC7 = [
+    ("equities", "positioning",
+     "We see this as a reduction of crowded positioning in high-beta and momentum "
+     "names rather than a rotation into a single defensive sector, since utilities "
+     "and staples also fell, albeit less, at -0.56% and -0.18% respectively.",
+     "One possible explanation is a reduction of crowded positioning in high-beta "
+     "and momentum names; testing it would take position or flow data."),
+    ("takeaways", "positioning",
+     "We read this as position unwind in crowded trades, momentum and small caps "
+     "led the US declines, rather than a single macro catalyst hitting every asset "
+     "the same way.",
+     "Momentum and small caps led the US declines; position unwinding in crowded "
+     "trades could be one explanation, which would need position or flow data to test."),
+    ("digital", "usual_relationship",
+     "Digital assets also broke from the standard script, with bitcoin rising +2.14% "
+     "against falling equities rather than trading with its usual positive beta to risk.",
+     "Bitcoin rose +2.14% while equities fell."),
+    ("takeaways", "usual_relationship",
+     "Gold held near flat at +0.04% even as the dollar index rose, a divergence from "
+     "its usual inverse relationship with the greenback.",
+     "Gold held near flat at +0.04% even as the dollar index rose."),
+]
+
+
+def _dec7():
+    folder = DAYS / "2026-12-07" / "input"
+    if not folder.is_dir():
+        pytest.skip("archived run of 2026-12-07 not fetched")
+    return replay.load_folder(folder)["facts"]
+
+
+@pytest.mark.parametrize("section, check, published, corrected", DEC7,
+                         ids=[f"{c}-{i}" for i, (_, c, _, _) in enumerate(DEC7)])
+def test_published_on_7_december_now_fails(section, check, published, corrected):
+    facts = _dec7()
+    assert check in {f.check for f in claims.verify({section: published}, facts)}
+    assert check not in {f.check for f in claims.verify({section: corrected}, facts)}
+
+
+def test_a_usual_relationship_holds_with_the_correlation_in_the_pack():
+    facts = dict(_dec7(), cross_asset_correlation_60d={"Bitcoin vs S&P 500": 0.46,
+                                                        "Gold vs Dollar index": 0.05})
+    said = ("Bitcoin rose +2.14% as equities fell, against its usual positive "
+            "60-session correlation of 0.46 with the S&P 500.")
+    assert "usual_relationship" not in {f.check for f in claims.verify({"digital": said}, facts)}
+    gold = ("Gold held near flat at +0.04% even as the dollar index rose, a divergence "
+            "from its usual inverse relationship with the greenback.")
+    found = claims.verify({"takeaways": gold}, facts)
+    assert "usual_relationship" in {f.check for f in found}      # +0.05: nothing usual
+
+
+def test_the_pack_has_the_cross_asset_correlations():
+    mf = _frame()
+    values, window = analytics.cross_asset_correlation(mf)
+    assert set(values) == {"Bitcoin vs S&P 500"}
+    assert window["Bitcoin vs S&P 500"]["count"] == 60
+    assert window["Bitcoin vs S&P 500"]["anchor"] == "spx"

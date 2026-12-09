@@ -1744,13 +1744,90 @@ def prior_level(section, sentence, facts, ctx) -> list[Failure]:
     return out
 
 
+# ----------------------------------------------------------- positioning
+# The pack has no position or flow data. The 7 December 2026 note gave the
+# unwinding of crowded trades as the day's explanation ("We read this as
+# position unwind in crowded trades"); it may be one possible explanation,
+# said as such, and testing it would take position or flow data.
+_POSITIONING = re.compile(
+    r"\bcrowded\b|\bpositioning\b|\bposition (?:reduction|squaring|unwind\w*|cutting)\b|"
+    r"\bunwind\w*\b[^.;]{0,40}?\b(?:positions?|trades?|longs?|shorts?|carry|leverage|bets?)\b|"
+    r"\b(?:positions?|trades?|longs?|shorts?|carry|leverage|bets?)\b[^.;]{0,20}?\bunwind\w*|"
+    r"\bde-?risking\b|\bshort[- ]covering\b|\bcapitulat\w+|"
+    r"\bforced (?:selling|liquidation)\b|\bdeleverag\w+|\b(?:fund|investor|ETF) "
+    r"(?:in|out)?flows?\b", re.I)
+_POSSIBLE = re.compile(
+    r"\b(?:one|a|another) (?:possible|plausible) (?:explanation|reading|cause)\b|"
+    r"\bcould (?:reflect|be|point|mean|signal)\b|\bmay (?:reflect|be|point|mean|signal)\b|"
+    r"\bmight\b|\bpossibly\b|\bperhaps\b|\bwithout (?:position|positioning|flow) data\b|"
+    r"\bwould (?:need|take|require) (?:position|positioning|flow)", re.I)
+
+
+def positioning(section, sentence, facts, ctx) -> list[Failure]:
+    m = _POSITIONING.search(sentence)
+    if not m or _POSSIBLE.search(sentence) or re.search(
+            r"\bno (?:sign|evidence) of\b|\bnot (?:a |an )?(?:sign|case) of\b", sentence, re.I):
+        return []
+    return [Failure(
+        CLAIMS, "positioning",
+        "The sentence explains the move by positioning or flows, which the fact pack "
+        "has no data on: say it is one possible explanation, and that testing it "
+        "would take position or flow data.", section, sentence,
+        expected='"one possible explanation", "could reflect"', found=m.group(0))]
+
+
+# ---------------------------------------------------- usual relationships
+_USUAL = re.compile(
+    r"\b(?:usual|normal|typical|customary|standard|historical|traditional|familiar)\b"
+    r"[^.;]{0,40}?\b(?:relationship|pairing|correlation|beta|link|pattern|script|"
+    r"inverse|co-?movement)\b|\bdecoupl\w+|\bbr(?:eak|oke|eaking|eaks) (?:from|with)\b",
+    re.I)
+_ASSET_PAIR = ((re.compile(r"\bbitcoin\b|\bBTC\b|\bcrypto\w*|\bdigital assets?\b", re.I),
+                "Bitcoin vs S&P 500"),
+               (re.compile(r"\bgold\b", re.I), "Gold vs Dollar index"))
+USUAL_MIN = 0.3
+
+
+def usual_relationship(section, sentence, facts, ctx) -> list[Failure]:
+    """A "usual" relationship, or a break from one, needs the correlation in
+    the pack (cross_asset_correlation_60d), of a size that makes it usual
+    and of the sign the sentence gives it."""
+    m = _USUAL.search(sentence)
+    if not m:
+        return []
+    corr = facts.get("cross_asset_correlation_60d") or {}
+    out = []
+    for rx, name in _ASSET_PAIR:
+        if not rx.search(sentence):
+            continue
+        c = corr.get(name)
+        why = None
+        if c is None:
+            why = "the fact pack has no correlation for it"
+        elif abs(c) < USUAL_MIN:
+            why = f"its 60-session correlation is {c:+.2f}: there is no usual relationship"
+        elif re.search(r"\binverse\b|\bnegative\b", sentence, re.I) and c > 0:
+            why = f"its 60-session correlation is {c:+.2f}, not inverse"
+        elif re.search(r"\bpositive\b", sentence, re.I) and c < 0:
+            why = f"its 60-session correlation is {c:+.2f}, not positive"
+        if why:
+            out.append(Failure(
+                CLAIMS, "usual_relationship",
+                f"The sentence calls a relationship of {name.split(' vs ')[0].lower()} usual, "
+                f"or broken: {why}.", section, sentence,
+                expected=f"cross_asset_correlation_60d[{name!r}] of at least {USUAL_MIN}",
+                found=m.group(0)))
+    return out
+
+
 # --------------------------------------------------------------------- run
 SENTENCE_CHECKS = (fx_direction, direction, streaks, rankings, membership,
                    dollar_terms, correlations, spreads, closed_markets, calendar,
                    weekday_dates, ahead_of, suspect, moving_averages, geography,
                    constituents, gains_into_losses, no_history, credit_spreads,
                    every_measure, prior_level, interpretation, universals,
-                   curve_shape, breadth, factor_favor, policy_moves, events)
+                   curve_shape, breadth, factor_favor, policy_moves, events,
+                   positioning, usual_relationship)
 
 
 def context(facts: dict) -> dict:

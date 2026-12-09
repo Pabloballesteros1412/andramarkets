@@ -65,7 +65,8 @@ ROW_BLOCKS = ("us_equity", "sectors", "factors", "europe", "apac", "americas", "
 # these are the archived values, not recomputed.
 CARRIED = ("risk_barometer", "breadth", "movers", "extremes",
            "spx_correlation_60d", "spx_correlation_window", "central_banks",
-           "technicals", "usd_returns", "factor_spreads")
+           "technicals", "usd_returns", "factor_spreads",
+           "cross_asset_correlation_60d", "cross_asset_correlation_window")
 # Sections added to the fact pack on 30 Nov 2026 (global coverage). An
 # archive written before then replays without them, as it gains no FX
 # section it never had.
@@ -74,7 +75,9 @@ ADDED = ("emea", "global_equities", "spx_correlation_60d", "global_sovereigns",
          # and on 1 Dec 2026: levels, dollar returns, factors, the calendar.
          "technicals", "usd_returns", "factors", "factor_spreads", "calendar",
          # and on 3 Dec 2026: the dates the correlation is measured over.
-         "spx_correlation_window")
+         "spx_correlation_window",
+         # and on 9 Dec 2026: the cross-asset correlations a note may call usual.
+         "cross_asset_correlation_60d", "cross_asset_correlation_window")
 
 
 # ------------------------------------------------------------------ fetching

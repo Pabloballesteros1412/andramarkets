@@ -184,9 +184,8 @@ def demo_note() -> Note:
         "the term structure. Protection is still cheap by historical standards, "
         "which we read as a rotation day rather than the start of a different "
         "regime.",
-        "digital": "Digital assets tracked equity risk appetite with their usual "
-        "beta to the tech complex. The correlation with long-duration exposure "
-        "remains the structural feature of the asset class.",
+        "digital": "Digital assets moved with equity risk appetite on the day, "
+        "alongside the tech complex.",
         "international": "Europe closed before the weakest stretch of the US "
         "session and missed the final leg down. Asia had set the tone from the "
         "open, with the China bloc trading its own domestic agenda. The clock "

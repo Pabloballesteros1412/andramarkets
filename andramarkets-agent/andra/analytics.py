@@ -320,6 +320,28 @@ def spx_correlation_window(mf: MarketFrame, n: int = CORR_LOOKBACK) -> dict:
             **CORR_RULES}
 
 
+# The relationships a note may call "usual": each over the anchor's last 60
+# sessions, as spx_correlation_60d. The 7 December 2026 note said bitcoin
+# broke "its usual positive beta to risk" and gold "its usual inverse
+# relationship" with the dollar with no such figure in the pack.
+CROSS_ASSET = (("btc", "spx", "Bitcoin vs S&P 500"), ("gold", "dxy", "Gold vs Dollar index"))
+
+
+def cross_asset_correlation(mf: MarketFrame, n: int = CORR_LOOKBACK,
+                            exact: bool = False) -> tuple[dict, dict]:
+    """{name: correlation} and {name: the dates paired, the anchor}."""
+    values, window = {}, {}
+    for key, anchor, name in CROSS_ASSET:
+        if key not in mf.px.columns or anchor not in mf.px.columns:
+            continue
+        j = paired_returns(mf, anchor, key, n)
+        c = j.iloc[:, 0].corr(j.iloc[:, 1]) if len(j) >= 20 else float("nan")
+        if pd.notna(c):
+            values[name] = _rounder(exact)(float(c), 2)
+            window[name] = {**pairing(j), "anchor": anchor, "lookback_sessions": n}
+    return values, window
+
+
 def sovereign_spreads(mf: MarketFrame, exact: bool = False) -> list[dict]:
     """The 10-year Treasury over each other 10-year sovereign, in basis
     points, and its change on the day. The change only when both yields
@@ -643,6 +665,10 @@ def methodology(mf: MarketFrame | None = None) -> dict:
         "usd_returns": "(1 + local change) x (1 + currency change against the "
                        "dollar) - 1, both of the session reported on",
         "factor_spreads": "difference of the two returns, in percentage points",
+        "cross_asset_correlation_60d": "Pearson correlation of daily changes over the "
+                                       "anchor's last 60 sessions (the S&P 500 for "
+                                       "bitcoin, the dollar index for gold), paired as "
+                                       "in spx_correlation_window",
         "previous_value": {
             "basis": "prev_basis: published (currencies and digital assets, which have "
                      "no official close: the value the previous delivery published, so "
@@ -764,6 +790,8 @@ def fact_pack(mf: MarketFrame) -> dict:
         "usd_returns": usd_returns(mf, exact=True),
         "spx_correlation_60d": spx_correlation(mf, exact=True),
         "spx_correlation_window": spx_correlation_window(mf),
+        "cross_asset_correlation_60d": cross_asset_correlation(mf, exact=True)[0],
+        "cross_asset_correlation_window": cross_asset_correlation(mf)[1],
         "treasury_curve": blocks["curve"], "breakevens": blocks["breakevens"],
         "global_sovereigns": blocks["sovereigns"],
         "sovereign_spreads": sovereign_spreads(mf, exact=True),
