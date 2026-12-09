@@ -204,10 +204,38 @@ def test_ice_settlements_are_read_by_contract():
     for day, settle, prev in (("2026-12-01", 94.79, 90.44), ("2026-12-02", 95.33, 94.79),
                               ("2026-12-03", 92.94, 95.33)):
         assert settlements.parse(ICE_FEB, dt.date.fromisoformat(day)) == {
-            "settle": settle, "prev": prev}
+            "settle": settle, "prev": prev, "basis": "settlement"}
     got = settlements.fetch(dt.date(2026, 12, 3), get=_ice)
-    assert got == {"BZG27": {"settle": 92.94, "prev": 95.33},
-                   "CLF27": {"settle": 84.36, "prev": 86.99}}
+    assert got == {"BZG27": {"settle": 92.94, "prev": 95.33, "basis": "settlement"},
+                   "CLF27": {"settle": 84.36, "prev": 86.99, "basis": "settlement"}}
+
+
+# ICE's contract list at 23:15 UTC on 9 December 2026, when the history's last
+# bar was still the 8th (90.75): the session's last trade and its change from
+# that settlement.
+ICE_LIST_DEC9 = json.dumps([
+    {"marketId": 6018424, "marketStrip": "Feb27", "lastPrice": 90.06,
+     "change": -0.7603305785123942, "lastTime": "12/09/2026 10:59 PM GMT"},
+    {"marketId": 6018436, "marketStrip": "Mar27", "lastPrice": 88.12,
+     "change": -0.25, "lastTime": "12/08/2026 10:59 PM GMT"}])
+
+
+def test_before_ice_settles_the_session_its_last_trade_is_used():
+    from andra import settlements
+    day = dt.date(2026, 12, 9)
+    assert settlements.closing_quotes(ICE_LIST_DEC9, "BZ", day) == {
+        "BZG27": {"settle": 90.06, "prev": 90.75, "basis": "last_trade"}}
+
+    def ice(url):
+        if "contract-data" in url:
+            return ICE_LIST_DEC9 if "productId=254" in url else ICE_WTI
+        return ICE_FEB                  # no bar for 9 December
+    got = settlements.fetch(day, get=ice)
+    assert got == {"BZG27": {"settle": 90.06, "prev": 90.75, "basis": "last_trade"}}
+    # our 18:13 print of Brent passes against it, and says the basis
+    pack = _pack(90.06, 90.75)
+    failures, detail = _settlement(pack, got)
+    assert not failures and detail["brent"]["basis"] == "last_trade"
 
 
 def test_a_session_ice_has_not_published_is_left_out():

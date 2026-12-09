@@ -50,6 +50,27 @@ def contracts(text: str, root: str) -> dict[str, int]:
     return out
 
 
+def closing_quotes(text: str, root: str, day: dt.date) -> dict[str, dict]:
+    """While the session's settlement is not yet in ICE's history (it was not
+    at 18:13 New York on 9 December 2026), the contract list's last trade of
+    the session and its change from the previous settlement: {"settle" (the
+    last trade), "prev" (the previous settlement, exact), "basis"}. Only
+    quotes timed on `day` (GMT)."""
+    out = {}
+    for r in json.loads(text):
+        code = _code(root, r.get("marketStrip") or "")
+        last, change, when = r.get("lastPrice"), r.get("change"), r.get("lastTime") or ""
+        try:
+            stamp = dt.datetime.strptime(when.replace(" GMT", ""), "%m/%d/%Y %I:%M %p").date()
+        except ValueError:
+            continue
+        if code and last is not None and change is not None and stamp == day:
+            out[code] = {"settle": float(last),
+                         "prev": round(float(last) / (1 + float(change) / 100), 4),
+                         "basis": "last_trade"}
+    return out
+
+
 def parse(text: str, day: dt.date) -> dict | None:
     """{"settle", "prev"} of `day` from one contract's daily history: the
     settlement of that session and of the session before it. None when the
@@ -63,7 +84,7 @@ def parse(text: str, day: dt.date) -> dict | None:
     closes.sort()
     for i, (d, price) in enumerate(closes):
         if d == day and i > 0:
-            return {"settle": price, "prev": closes[i - 1][1]}
+            return {"settle": price, "prev": closes[i - 1][1], "basis": "settlement"}
     return None
 
 
@@ -76,16 +97,19 @@ def _get(url: str) -> str:
 
 def fetch(day: dt.date, get=_get) -> dict[str, dict] | None:
     """The settlements of `day` for Brent and WTI, by contract code (BZG27,
-    CLF27). None when ICE could not be read. A contract whose session is not
-    published yet is left out, so the check holds it."""
+    CLF27), each with its basis: settlement, or last_trade while ICE has not
+    yet added the session's settlement to its history (closing_quotes). None
+    when ICE could not be read. A contract with neither is left out, so the
+    check holds it."""
     out = {}
     for root, query in PRODUCTS.items():
         try:
-            listed = contracts(get(BASE + "contract-data?" + query), root)
+            text = get(BASE + "contract-data?" + query)
+            listed, quotes = contracts(text, root), closing_quotes(text, root, day)
             for code, market in list(listed.items())[:STRIPS]:
                 got = parse(get(f"{BASE}data/historical?marketId={market}&historicalSpan=1"), day)
-                if got:
-                    out[code] = got
+                if got or code in quotes:
+                    out[code] = got or quotes[code]
         except Exception as e:  # noqa: BLE001
             log.warning("Exchange settlements for %s not read: %s", root, e)
             return None

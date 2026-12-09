@@ -156,6 +156,7 @@ def settlement(facts: dict, settled: dict | None) -> tuple[list[Failure], dict]:
         move = abs(exact["chg"] - s_chg)
         bad = level > LEVEL_TOL or move > CHANGE_TOL
         detail[key] = {"status": "suspect" if bad else "passed", "contract": code,
+                       "basis": got.get("basis", "settlement"),
                        "last": r["last"], "settle": got["settle"],
                        "level_gap_pct": round(level, 3), "chg": r["chg"],
                        "settle_chg": round(s_chg, 2), "chg_gap_points": round(move, 3)}
