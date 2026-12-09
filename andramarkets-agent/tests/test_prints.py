@@ -84,8 +84,8 @@ ROLLED = {
 
 @pytest.fixture()
 def no_history(monkeypatch, tmp_path):
-    from andra import futures
-    monkeypatch.setattr(futures, "HISTORY", tmp_path / "futures.csv")
+    from andra import history
+    monkeypatch.setattr(history, "HISTORY", tmp_path / "published.csv")
 
 
 def test_roll_day_is_quoted_on_the_reference_contract(monkeypatch, no_history):

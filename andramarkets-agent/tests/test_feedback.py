@@ -228,13 +228,10 @@ def _settled(mf, scale=1.0):
 
 
 def test_the_reference_contract_is_read_by_its_own_symbol(monkeypatch, tmp_path):
-    from andra import futures
     from tests.test_prints import BRENT, EVENING, ROLLED, fake_futures
-    monkeypatch.setattr(futures, "HISTORY", tmp_path / "h.csv")
     fake_futures(monkeypatch, ROLLED, EVENING)
     _, _, contract = data._yahoo_one(BRENT, dt.date(2026, 11, 1), DAY)
-    assert contract == {"symbol": "BZG27", "last": 95.81, "prev": 94.79,
-                        "prev_source": "exchange"}
+    assert contract == {"symbol": "BZG27", "last": 95.81, "prev": 94.79}
 
 
 def test_brent_within_half_a_percent_of_the_settlement_passes(mf):

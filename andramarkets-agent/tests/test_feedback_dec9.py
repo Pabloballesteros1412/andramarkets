@@ -72,3 +72,86 @@ def test_no_weekend_enters_a_correlation():
     want = spx.corr(btc.reindex(spx.index))
     got = analytics.cross_correlation(mf, ["spx", "btc"]).at["spx", "btc"]
     assert got == round(want, 2)
+
+
+# 2. The previous value. Of the 119 rows in both exports, 43 had a prev on
+#    7 December other than the 4 December delivery's last, ten of them
+#    changing the direction of the move. Each must now be the previous
+#    delivery's value (currencies, digital assets) or the official close
+#    with the published value beside it.
+import os                                               # noqa: E402
+from pathlib import Path                                # noqa: E402
+
+import pytest                                           # noqa: E402
+
+import replay                                           # noqa: E402
+from andra import data, futures, history                # noqa: E402
+from verifiers.common import rows_by_key                # noqa: E402
+
+DAYS = Path(os.getenv("ANDRA_VERIFY_DAYS") or Path(__file__).resolve().parent.parent / "replay")
+
+
+def _exports():
+    out = []
+    for day in ("2026-12-04", "2026-12-07"):
+        folder = DAYS / day / "input"
+        if not folder.is_dir():
+            pytest.skip(f"archived run of {day} not fetched ({folder})")
+        out.append(rows_by_key(replay.load_folder(folder)["facts"]))
+    return out
+
+
+@pytest.fixture()
+def on_7_december(monkeypatch, tmp_path):
+    """The 7 December rows read again, with the 4 December delivery in the
+    history, as run_daily records it after sending."""
+    dec4, dec7 = _exports()
+    monkeypatch.setattr(history, "HISTORY", tmp_path / "published.csv")
+    history.record([{"key": k, "contract": (r.get("contract") or "").split(".")[0],
+                     "last": r["last"], "time": r.get("time")}
+                    for k, r in dec4.items() if r.get("date") == "2026-12-04"],
+                   dt.date(2026, 12, 4))
+    snap = pd.DataFrame([{"key": k, "last": r["last"], "prev": r["prev"], "chg": r["chg"],
+                          "date": r["date"], "contract": (r.get("contract") or "").split(".")[0]
+                          or None, "prev_date": "2026-12-04"}
+                         for k, r in dec7.items()]).set_index("key")
+    return dec4, data.prev_basis(snap, END)
+
+
+@pytest.mark.parametrize("key, chg", [("eurusd", -0.07), ("sol", 5.40), ("btc", 3.09)])
+def test_currencies_and_crypto_move_from_the_previous_delivery(on_7_december, key, chg):
+    dec4, snap = on_7_december
+    r = snap.loc[key]
+    assert (r["prev"], r["prev_basis"], r["prev_date"]) == (
+        dec4[key]["last"], "published", "2026-12-04")
+    assert r["chg"] == pytest.approx(chg, abs=0.011)    # Luca's, from the rounded closes
+
+
+def test_gold_says_its_settlement_differs_from_what_was_published(on_7_december):
+    _, snap = on_7_december
+    g = snap.loc["gold"]
+    assert (g["prev"], g["prev_basis"], g["prev_published"], g["prev_revised"]) == (
+        3783.3, "settlement", 3820.1, True)
+    assert round(g["chg"], 2) == 0.04
+
+
+def test_every_difference_is_explained(on_7_december):
+    dec4, snap = on_7_december
+    unexplained = []
+    for key, r in snap.iterrows():
+        if key not in dec4 or dec4[key].get("date") != "2026-12-04":
+            continue
+        last4 = dec4[key]["last"]
+        if r["prev"] == last4 or (r["prev_revised"] and r["prev_published"] == last4):
+            continue
+        # The 7 December export read these on the expiring December contract.
+        # The reference contract (andra/futures.py) is the same on both days,
+        # so the history and the settlement are of one contract.
+        c4, c7 = (dec4[key].get("contract") or ""), (r["contract"] or "")
+        if c4.split(".")[0] != c7:
+            root = futures.root_of(c7[:-3] + "=F")
+            assert futures.reference(root, dt.date(2026, 12, 4)) == futures.reference(root, END)
+            continue
+        unexplained.append(key)
+    assert unexplained == []
+    assert snap["prev_basis"].notna().all() and snap["prev_date"].notna().all()

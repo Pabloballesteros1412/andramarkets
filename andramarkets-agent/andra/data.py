@@ -26,7 +26,7 @@ from dataclasses import dataclass, field as dc_field
 import numpy as np
 import pandas as pd
 
-from . import futures
+from . import futures, history
 from .universe import (BLOCKS, FX, FX_LOCAL, FX_MORE, Instrument, all_instruments,
                        fx_only_keys)
 
@@ -202,15 +202,15 @@ def _contract_closes(code: str, end: dt.date):
 def _on_reference(key: str, root: str, s: pd.Series, end: dt.date):
     """The continuous series with its last two closes taken from the
     reference contract (andra/futures.py): the day's close is that
-    contract's, and the close before it is the same contract's previous
-    close, from our own history (data/history/futures.csv) or, when the
-    history does not have it, from the exchange's previous bar. The longer
-    history (averages, 52-week range) stays the continuous series.
+    contract's, and the close before it is the same contract's settlement of
+    the previous session. The longer history (averages, 52-week range) stays
+    the continuous series. What the previous delivery published for that
+    contract is compared in prev_basis.
 
     Returns the series and the contract: {symbol (exchange code), last,
-    prev, prev_source}, or None when the contract could not be read; the
-    series is then left as the vendor's continuous one and the cross-check
-    of crude holds the note."""
+    prev}, or None when the contract could not be read; the series is then
+    left as the vendor's continuous one and the cross-check of crude holds
+    the note."""
     code = futures.reference(root, end)
     c = None
     for attempt in range(2):        # the vendor drops the odd request
@@ -225,15 +225,11 @@ def _on_reference(key: str, root: str, s: pd.Series, end: dt.date):
     if c is None:
         return s, None
     day, before = c.index[-1], c.index[-2]
-    prev, source = float(c.iloc[-2]), "exchange"
-    kept = futures.history_close(key, code, before.date())
-    if kept is not None:
-        prev, source = kept, "history"
+    prev = float(c.iloc[-2])
     s = s[s.index <= day].copy()
     s.loc[day], s.loc[before] = float(c.iloc[-1]), prev
     s = s.sort_index()
-    return s, {"symbol": code, "last": float(c.iloc[-1]), "prev": prev,
-               "prev_source": source}
+    return s, {"symbol": code, "last": float(c.iloc[-1]), "prev": prev}
 
 
 def _yahoo(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame:
@@ -570,13 +566,78 @@ def load(asof: dt.date | None = None) -> MarketFrame:
     if missing:
         log.warning("No print for %d series: %s", len(missing), ", ".join(missing[:12]))
 
-    snap = snapshot(raw, times, retrieved, contracts)
+    snap = prev_basis(snapshot(raw, times, retrieved, contracts), asof)
     stale = [k for k in _stale(raw, asof) if k not in fx_only]
     if stale:
         log.warning("%d series had no print for %s and are quoted at their last "
                     "close: %s", len(stale), asof, ", ".join(stale[:12]))
     return MarketFrame(px=px, snap=snap, asof=asof, missing=missing, stale=stale,
                        raw=raw)
+
+
+# Markets with no official close: the change is measured from the value the
+# previous delivery published. Monday's Solana on 7 December 2026 was -3.27%
+# from Sunday's bar and +5.40% from Friday's delivery.
+PUBLISHED_PREV_BLOCKS = ("fx", "fx_more", "digital")
+_SAME = 1e-9
+
+
+def _published_prev_keys() -> set[str]:
+    return {i.key for b in PUBLISHED_PREV_BLOCKS for i in BLOCKS[b]}
+
+
+def prev_basis(snap: pd.DataFrame, asof: dt.date, path=None) -> pd.DataFrame:
+    """Where each row's previous value comes from, against what the previous
+    delivery published (andra/history.py).
+
+    prev_basis   published (currencies, digital assets: the previous
+                 delivery's value), settlement (a future), official_close
+                 (every other series), or daily_close (a currency or digital
+                 asset whose previous delivery is not in the history: the
+                 source's previous daily bar)
+    prev_date    the date of that previous value; prev_time its time, when
+                 the history has it
+    prev_source  history or exchange
+    prev_published, prev_revised
+                 the value the previous delivery published for that date
+                 (same contract), and whether prev differs from it
+    series_id    the series' own key, the same in every delivery
+    """
+    if snap.empty:
+        return snap
+    snap = snap.copy()
+    otc = _published_prev_keys()
+    before = futures.previous_session(asof)
+    for col in ("prev_time", "prev_basis", "prev_source", "prev_published", "prev_revised"):
+        snap[col] = None
+    snap["series_id"] = snap.index
+    for key, r in snap.iterrows():
+        contract = r.get("contract") if isinstance(r.get("contract"), str) else None
+        if key in otc:
+            got = history.published(key, before, path=path)
+            if got is not None and r["date"] == asof.isoformat():
+                prev = got["close"]
+                snap.loc[key, ["prev", "prev_date", "prev_time", "prev_basis", "prev_source"]] = [
+                    prev, got["date"], got["time"], "published", "history"]
+                snap.loc[key, "chg"] = 100.0 * (float(r["last"]) / prev - 1.0)
+                snap.loc[key, "prev_revised"] = False
+                continue
+            snap.loc[key, ["prev_basis", "prev_source"]] = ["daily_close", "exchange"]
+            continue
+        snap.loc[key, ["prev_basis", "prev_source"]] = [
+            "settlement" if contract else "official_close", "exchange"]
+        got = history.published(key, dt.date.fromisoformat(r["prev_date"]),
+                                contract or "", path=path)
+        if got is None:
+            continue
+        prev = float(r["prev"])
+        revised = abs(got["close"] - prev) > _SAME * max(1.0, abs(prev))
+        snap.loc[key, "prev_revised"] = revised
+        if revised:
+            snap.loc[key, "prev_published"] = got["close"]
+        else:
+            snap.loc[key, "prev_time"] = got["time"]
+    return snap
 
 
 def _stale(raw: pd.DataFrame, asof: dt.date) -> list[str]:
@@ -624,7 +685,7 @@ def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None,
         rows.append({
             "key": key, "name": ins.name, "ticker": ins.ticker,
             "dec": ins.dec, "unit": ins.unit, "summary": ins.summary,
-            "last": last, "prev": prev,
+            "last": last, "prev": prev, "prev_date": s.index[-2].date().isoformat(),
             # Rates move in basis points, never in percent.
             "chg": (last - prev) * 100 if is_rate else 100.0 * (last / prev - 1.0),
             "w1": (s.iloc[-1] - s.iloc[-6]) * 100 if is_rate and len(s) > 6 else _ret(s, 5),

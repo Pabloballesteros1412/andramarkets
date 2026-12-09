@@ -25,11 +25,9 @@ On the last trading day the expiring contract is still the reference.
 """
 from __future__ import annotations
 
-import csv
 import datetime as dt
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 
 CODES = "FGHJKMNQUVXZ"
 MONTHLY = CODES
@@ -129,40 +127,6 @@ def month_name(code: str) -> str:
     return f"{_MONTH_NAMES[CODES.index(code[-3])]} 20{code[-2:]}"
 
 
-# ------------------------------------------------------------------ history
-# Each published session's close of every future, on the contract it was
-# quoted on. The next session's previous close is read from here, so a
-# change is always between two closes of the same contract.
-HISTORY = Path(__file__).resolve().parent.parent / "data" / "history" / "futures.csv"
-_FIELDS = ("date", "key", "contract", "close")
-
-
-def _read(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    with path.open(newline="") as f:
-        return list(csv.DictReader(f))
-
-
-def history_close(key: str, code: str, day: dt.date, path: Path | None = None) -> float | None:
-    """The close kept for `key` on contract `code` on `day`, if any."""
-    for r in _read(path or HISTORY):
-        if (r["key"], r["contract"], r["date"]) == (key, code, day.isoformat()):
-            return float(r["close"])
-    return None
-
-
-def record(rows: list[dict], day: dt.date, path: Path | None = None) -> int:
-    """Keep the session's closes: rows with key, contract and last. A session
-    already kept is replaced, never repeated. Returns the rows written."""
-    path = path or HISTORY
-    kept = [r for r in _read(path) if r["date"] != day.isoformat()]
-    new = [{"date": day.isoformat(), "key": r["key"], "contract": r["contract"],
-            "close": repr(float(r["last"]))}
-           for r in rows if r.get("contract") and r.get("last") is not None]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=_FIELDS, lineterminator="\n")
-        w.writeheader()
-        w.writerows(sorted(kept + new, key=lambda r: (r["date"], r["key"])))
-    return len(new)
+def previous_session(day: dt.date) -> dt.date:
+    """The NYSE session before `day`."""
+    return _before("NYSE", day, 1)

@@ -538,11 +538,11 @@ def main(argv: list[str] | None = None) -> int:
     manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
                              encoding="utf-8")
 
-    # The closes the note went out with, on their contracts: tomorrow's
-    # previous close for each future (andra/futures.py).
-    from andra import futures
-    futures.record([{"key": k, **r} for k, r in mf.snap.to_dict("index").items()
-                    if r.get("contract") and r.get("date") == date.isoformat()], date)
+    # The closes the note went out with, on their contracts: what the next
+    # delivery measures its previous values against (andra/history.py).
+    from andra import history
+    history.record([{"key": k, **r} for k, r in mf.snap.to_dict("index").items()
+                    if r.get("date") == date.isoformat()], date)
     if not args.force:
         _mark_published(date)
     return 0

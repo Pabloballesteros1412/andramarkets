@@ -111,7 +111,7 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           [ -f .edition ] && git add .edition
           [ -f .last_published ] && git add .last_published
-          [ -f data/history/futures.csv ] && git add data/history/futures.csv
+          [ -f data/history/published.csv ] && git add -A data/history
           git diff --cached --quiet || git commit -m "Update publish state [skip ci]"
           git push
 

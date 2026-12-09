@@ -608,10 +608,10 @@ def methodology(mf: MarketFrame | None = None) -> dict:
                                   "not started. Each row carries it as contract "
                                   "(exchange code, e.g. BZG27) and contract_month",
             "close": "the session's settlement of that contract",
-            "previous_close": "the same contract's close of the previous session, "
-                              "from the agent's own history of published closes; "
-                              "prev_source says history, or exchange when the "
-                              "history does not have it (first day on a contract)",
+            "previous_close": "the same contract's settlement of the previous "
+                              "session (prev_basis settlement); when the previous "
+                              "delivery published another value for it, that value "
+                              "is in prev_published and prev_revised is true",
             "history": "longer windows (moving averages, 52-week range) use the "
                        "front-month series, which follows the reference contract",
             "settlement": "a read after the 18:00 New York reopen takes the "
@@ -643,6 +643,21 @@ def methodology(mf: MarketFrame | None = None) -> dict:
         "usd_returns": "(1 + local change) x (1 + currency change against the "
                        "dollar) - 1, both of the session reported on",
         "factor_spreads": "difference of the two returns, in percentage points",
+        "previous_value": {
+            "basis": "prev_basis: published (currencies and digital assets, which have "
+                     "no official close: the value the previous delivery published, so "
+                     "the change runs from one delivery to the next), settlement (a "
+                     "future: the same contract's settlement of the previous session), "
+                     "official_close (every other series: the market's close of its "
+                     "previous session), daily_close (a currency or digital asset whose "
+                     "previous delivery is not on record: the source's previous daily bar)",
+            "date": "prev_date is the date of the previous value; prev_time its time, "
+                    "with its zone, when on record, otherwise null",
+            "revision": "prev_published is the value the previous delivery published "
+                        "for prev_date when the official close differs from it, and "
+                        "prev_revised says whether it differs",
+            "series_id": "the series' own key, the same in every delivery",
+        },
         "spx_correlation_60d": "Pearson correlation of daily percentage changes "
                                "over the sessions in spx_correlation_window: "
                                + CORR_RULES["return_definition"] + "; "
@@ -680,7 +695,10 @@ def methodology(mf: MarketFrame | None = None) -> dict:
 
 
 # Per row: fields added when the snapshot has them (a futures contract).
-_ROW_OPTIONAL = ("contract", "contract_last", "contract_prev", "prev_source")
+_ROW_OPTIONAL = ("contract", "contract_last", "contract_prev", "prev_source", "prev_date",
+                 "prev_basis", "prev_published", "prev_revised", "series_id")
+# Kept as null when unknown, so a reader can tell "no time" from "not asked".
+_ROW_NULLABLE = ("prev_time",)
 
 
 def fact_pack(mf: MarketFrame) -> dict:
@@ -699,12 +717,15 @@ def fact_pack(mf: MarketFrame) -> dict:
         d = mf.block(name)
         if d.empty:
             return []
-        rows = d[[c for c in cols + _ROW_OPTIONAL if c in d.columns]
+        rows = d[[c for c in cols + _ROW_OPTIONAL + _ROW_NULLABLE if c in d.columns]
                  ].reset_index().to_dict("records")
         for r in rows:
             for c in _ROW_OPTIONAL:
                 if c in r and pd.isna(r[c]):
                     del r[c]
+            for c in _ROW_NULLABLE:
+                if c in r and pd.isna(r[c]):
+                    r[c] = None
             if r.get("contract"):
                 r["contract_month"] = month_name(r["contract"])
             # True when the print is not from the session reported on. The

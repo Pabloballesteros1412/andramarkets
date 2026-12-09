@@ -301,7 +301,11 @@ def _strip_names(text: str) -> str:
 _NOT_FOR_WRITER = {"calc", "methodology", "retrieved_at", "export_at", "inputs",
                    "constituents", "window", "contract", "contract_last",
                    "contract_prev", "series_status", "calendar_removed",
-                   "time_utc", "official_source", "corrected_from"}
+                   "time_utc", "official_source", "corrected_from",
+                   "prev_date", "prev_time", "prev_basis", "prev_source",
+                   "prev_published", "prev_revised", "series_id", "paired",
+                   "return_definition", "missing_rule", "holiday_rule",
+                   "corr_ust2y_window"}
 
 
 def for_writer(facts: dict) -> dict:
