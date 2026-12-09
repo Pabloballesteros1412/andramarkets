@@ -402,3 +402,19 @@ def test_no_key_is_ever_written_with_a_response(monkeypatch, tmp_path):
     data._fred(fred, dt.date(2026, 11, 1), DEC3)
     text = raw.write(DEC3, tmp_path).read_text()
     assert "secret-fred-key" not in text and text.count("\n") == 2
+
+
+# ------------------------------------------------- 9 December 2026 hold
+def test_a_losing_run_before_a_single_gain_is_read_as_losing():
+    """Run 223 held the 9 December note: "its single session higher follows a
+    4-session losing streak" was read as a run of 4 up (the "higher" before
+    it), though the Russell 2000 was +1 after -4."""
+    from verifiers import claims
+    facts = {"date": "2026-12-09", "technicals": [
+        {"key": "rut", "name": "Russell 2000", "streak_sessions": 1,
+         "prior_streak_sessions": -4}]}
+    ok = ("The Russell 2000 trades 1.30% below its 50-day average, and its single "
+          "session higher follows a 4-session losing streak.")
+    assert [f for f in claims.verify({"equities": ok}, facts) if f.check == "streak"] == []
+    bad = "The Russell 2000 extended a 4-session winning streak, its single session higher."
+    assert [f.check for f in claims.verify({"equities": bad}, facts)] == ["streak"]

@@ -311,7 +311,8 @@ _RUN_ON = re.compile(
     r"(?:\s+of\s+(?:(?P<up2>strength|gains)|(?P<down2>weakness|losses|declines)))?\b",
     re.I)
 _SNAPPED = re.compile(r"\b(?:snapp?ed|broke|ended|halted)\b[^.;]{0,50}?\b(?:streak|run)\b", re.I)
-_PRIOR_RUN = re.compile(r"\b(?:prior|previous|preceding|preceded|followed|before|"
+_PRIOR_RUN = re.compile(r"\b(?:prior|previous|preceding|preceded|follow(?:s|ed|ing)|"
+                        r"after|before|"
                         r"earlier|snapp?ed|snapping|broke|breaking|ended|ending|"
                         r"halted|halting)\b", re.I)
 _GAIN = re.compile(r"\b(?:gains?|rises?|advances?|up|higher|winning|positive|rally|"
@@ -363,8 +364,13 @@ def streaks(section, sentence, facts, ctx) -> list[Failure]:
                  f"{n} sessions cannot be stated.", "no streak claim", m.group(0))
             continue
         run = tech[key]["streak_sessions"]
+        # The run's own words first ("a 4-session losing streak"): the words
+        # around it may be another move's. On 9 December 2026 "its single
+        # session higher follows a 4-session losing streak" was read as a
+        # run of 4 up, and the note was held after two rewrites.
         near = sentence[max(0, m.start() - 30):m.end() + 30]
-        said = 1 if _GAIN.search(near) else -1 if _LOSS.search(near) else 0
+        said = (1 if _GAIN.search(m.group(0)) else -1 if _LOSS.search(m.group(0))
+                else 1 if _GAIN.search(near) else -1 if _LOSS.search(near) else 0)
         # True of another instrument named before it: the nearest name is
         # not always the subject, so the claim stands.
         others = [tech[k]["streak_sessions"] for _, _, k in instruments(sentence)
