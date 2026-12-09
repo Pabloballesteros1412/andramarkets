@@ -159,9 +159,55 @@ def fresh_extremes(mf: MarketFrame) -> dict:
             "as_of": target}
 
 
-def cross_correlation(mf: MarketFrame, keys: list[str], n: int = 60) -> pd.DataFrame:
+# How every correlation in the pack is measured. Until 7 December 2026 the
+# window was the last 60 rows of the forward-filled frame, whose calendar
+# has weekends (crypto trades daily): 60 calendar days, 41 NYSE sessions,
+# and every weekend a pair of zero returns.
+CORR_LOOKBACK = 60
+CORR_RULES = {
+    "return_definition": "close-to-close percentage change between each market's own "
+                         "consecutive sessions (rates: change in percentage points)",
+    "missing_rule": "returns are paired by calendar date; a date on which either "
+                    "market has no close is left out, never filled",
+    "holiday_rule": "the window is the anchor's last sessions on its own calendar "
+                    "(NYSE for the S&P 500; early closes count as sessions); a market "
+                    "closed for a holiday contributes its next return, which spans "
+                    "the holiday",
+}
+
+
+def session_returns(mf: MarketFrame, key: str, rate: bool = False) -> pd.Series:
+    """The instrument's returns on its own sessions, indexed by date."""
+    s = mf.closes(key)
+    r = (s.diff() if rate else s.pct_change()).dropna()
+    r.index = pd.DatetimeIndex(r.index).normalize()
+    return r
+
+
+def paired_returns(mf: MarketFrame, anchor: str, other: str, n: int = CORR_LOOKBACK,
+                   rate: bool = False) -> pd.DataFrame:
+    """The anchor's last n session returns and the other's return on the same
+    dates: one row per date both printed."""
+    a = session_returns(mf, anchor).tail(n)
+    return pd.concat([a, session_returns(mf, other, rate)], axis=1, join="inner").dropna()
+
+
+def pairing(j: pd.DataFrame) -> dict:
+    """The pairs a correlation was measured on."""
+    return {"count": int(len(j)), "start": j.index[0].date().isoformat(),
+            "end": j.index[-1].date().isoformat()} if len(j) else {"count": 0}
+
+
+def cross_correlation(mf: MarketFrame, keys: list[str], n: int = CORR_LOOKBACK) -> pd.DataFrame:
+    """Pairwise correlations over the S&P 500's last n sessions, each market's
+    returns on its own sessions."""
     keys = [k for k in keys if k in mf.px.columns]
-    return mf.px[keys].pct_change().tail(n).corr().round(2)
+    if not keys:
+        return pd.DataFrame()
+    r = pd.concat({k: session_returns(mf, k) for k in keys}, axis=1)
+    if "spx" in r.columns:
+        r = r[r["spx"].notna()]
+    return r.tail(n).corr().round(2)
 
 
 def horizon_matrix(mf: MarketFrame, keys: list[str]):
@@ -233,25 +279,45 @@ def global_equities(mf: MarketFrame, exact: bool = False) -> dict:
 SPX_CORR_KEYS = ["sx5e", "stoxx600", "ftse", "nky", "hsi", "shcomp", "ibov", "tsx"]
 
 
-def spx_correlation(mf: MarketFrame, n: int = 60, exact: bool = False) -> dict:
-    """Correlation of the S&P 500's daily returns with each region's
-    benchmark over the trailing n sessions, same calendar day."""
-    keys = [k for k in ["spx"] + SPX_CORR_KEYS if k in mf.px.columns]
-    c = mf.px[keys].pct_change().tail(n).corr()
-    if "spx" not in c.columns:
-        return {}
-    return {str(mf.snap.at[k, "name"]): _rounder(exact)(float(c.at["spx", k]), 2)
-            for k in SPX_CORR_KEYS if k in c.columns and k in mf.snap.index
-            and pd.notna(c.at["spx", k])}
-
-
-def spx_correlation_window(mf: MarketFrame, n: int = 60) -> dict:
-    """The sessions spx_correlation_60d is measured over."""
+def _spx_pairs(mf: MarketFrame, n: int) -> dict[str, pd.DataFrame]:
     if "spx" not in mf.px.columns:
         return {}
-    idx = mf.px[["spx"]].pct_change().tail(n).index
+    out = {}
+    for k in SPX_CORR_KEYS:
+        if k in mf.px.columns and k in mf.snap.index:
+            j = paired_returns(mf, "spx", k, n)
+            if len(j) >= 20:
+                out[k] = j
+    return out
+
+
+def spx_correlation(mf: MarketFrame, n: int = CORR_LOOKBACK, exact: bool = False) -> dict:
+    """Correlation of the S&P 500's daily returns with each region's
+    benchmark over the S&P 500's last n sessions, paired by date
+    (CORR_RULES)."""
+    out = {}
+    for k, j in _spx_pairs(mf, n).items():
+        c = j.iloc[:, 0].corr(j.iloc[:, 1])
+        if pd.notna(c):
+            out[str(mf.snap.at[k, "name"])] = _rounder(exact)(float(c), 2)
+    return out
+
+
+def spx_correlation_window(mf: MarketFrame, n: int = CORR_LOOKBACK) -> dict:
+    """The sessions spx_correlation_60d is measured over: the intended
+    lookback, the S&P 500 sessions it covers and, for each index, the dates
+    actually paired."""
+    if "spx" not in mf.px.columns:
+        return {}
+    idx = session_returns(mf, "spx").tail(n).index
+    if not len(idx):
+        return {}
     return {"start": idx[0].date().isoformat(), "end": idx[-1].date().isoformat(),
-            "sessions": int(len(idx)), "as_of": idx[-1].date().isoformat()}
+            "sessions": int(len(idx)), "as_of": idx[-1].date().isoformat(),
+            "lookback_sessions": n, "calendar": "NYSE",
+            "paired": {str(mf.snap.at[k, "name"]): pairing(j)
+                       for k, j in _spx_pairs(mf, n).items()},
+            **CORR_RULES}
 
 
 def sovereign_spreads(mf: MarketFrame, exact: bool = False) -> list[dict]:
@@ -578,7 +644,9 @@ def methodology(mf: MarketFrame | None = None) -> dict:
                        "dollar) - 1, both of the session reported on",
         "factor_spreads": "difference of the two returns, in percentage points",
         "spx_correlation_60d": "Pearson correlation of daily percentage changes "
-                               "over the sessions in spx_correlation_window",
+                               "over the sessions in spx_correlation_window: "
+                               + CORR_RULES["return_definition"] + "; "
+                               + CORR_RULES["missing_rule"],
         "status": {
             "market_status": {"open": "the market held a session on the date reported on",
                               "holiday": "a weekday on which the market held no session",
