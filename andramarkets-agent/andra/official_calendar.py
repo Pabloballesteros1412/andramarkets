@@ -19,8 +19,12 @@ event the schedule does not have in the window is removed and listed in
 calendar_removed. A schedule that cannot be read never holds the note: the
 event stays, unchecked.
 
-Bodies read: BEA, Federal Reserve, BLS, Eurostat and the ECB. Company results
-and every other country stay unchecked.
+Bodies read: BEA, Federal Reserve, BLS, Eurostat and the ECB. China's NBS
+publishes at a fixed time (TIME_RULES): its events get that time, verified
+"time_rule". Company results and every other country stay unchecked.
+
+An event checked against a schedule gets prior_published: when the release
+before it on that schedule came out, the publication of the prior figure.
 """
 from __future__ import annotations
 
@@ -43,7 +47,18 @@ SOURCES = {
     "BLS": "https://www.bls.gov/schedule/news_release/bls.ics",
     "Eurostat": "https://ec.europa.eu/eurostat/o/calendars/eventsJson",
     "ECB": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+    "NBS": "https://www.stats.gov.cn/english/",
 }
+
+# Bodies whose schedule is not read but whose releases come out at one
+# clock time: the event is set to that time on the local date the site's
+# time falls on, and marked verified "time_rule". The site gave China's CPI
+# and PPI of 9 December 2026 at 21:00 New York; the NBS publishes at 09:30
+# Beijing time, 20:30 New York.
+TIME_RULES = (
+    ("China", r"\bCPI\b|\bPPI\b|consumer price|producer price", "NBS",
+     ZoneInfo("Asia/Shanghai"), dt.time(9, 30)),
+)
 
 # (region, what the site calls the event, body, the name on the body's schedule)
 RULES = (
@@ -201,6 +216,26 @@ def _rule(event: dict):
     return None
 
 
+def _time_rule(e: dict, counts: dict) -> None:
+    for region, pattern, body, zone, clock in TIME_RULES:
+        if e.get("region") != region or not re.search(pattern, e.get("event") or "", re.I):
+            continue
+        at = _instant(e.get("date"), e.get("time"))
+        if at is None:
+            return
+        local = at.astimezone(zone).date()
+        official = dt.datetime.combine(local, clock, zone)
+        e["official_source"] = SOURCES[body]
+        e["verified"] = "time_rule"
+        if official != at:
+            e["corrected_from"] = {"date": e.get("date"), "time": e.get("time")}
+            e["date"], e["time"] = official.astimezone(NY).date().isoformat(), _clock(official)
+            e["time_utc"] = _z(official)
+            e.pop("weekday", None)
+            counts["corrected"] += 1
+        return
+
+
 def validate(events: list[dict], session: dt.date, nxt: dt.date,
              readers: dict | None = None) -> tuple[list[dict], list[dict], dict]:
     """The events checked against their bodies' schedules, for the window
@@ -210,10 +245,13 @@ def validate(events: list[dict], session: dt.date, nxt: dt.date,
     readers = READERS if readers is None else readers
     schedules: dict = {}
     kept, removed = [], []
-    counts = {"events": 0, "verified": 0, "corrected": 0, "removed": 0, "unchecked": 0}
+    counts = {"events": 0, "verified": 0, "corrected": 0, "removed": 0, "unchecked": 0,
+              "time_rule": 0}
     for e in events:
         e = annotate(e)
         rule = _rule(e)
+        if not rule:
+            _time_rule(e, counts)
         if rule:
             body, name = rule
             e["official_source"] = SOURCES[body]
@@ -247,7 +285,13 @@ def validate(events: list[dict], session: dt.date, nxt: dt.date,
                     e.pop("weekday", None)
                     counts["corrected"] += 1
                 e["verified"] = True
-        counts["verified" if e["verified"] is True else "unchecked"] += 1
+                # When the figure the site gives as prior came out: the
+                # release before this one on the same schedule.
+                earlier = [t for t in times if t < at]
+                if "prior_value" in e or "prior_range" in e:
+                    e["prior_published"] = _z(earlier[-1]) if earlier else None
+        counts["verified" if e["verified"] is True else
+               "time_rule" if e["verified"] == "time_rule" else "unchecked"] += 1
         kept.append(e)
     counts["events"], counts["removed"] = len(kept), len(removed)
     return kept, removed, counts

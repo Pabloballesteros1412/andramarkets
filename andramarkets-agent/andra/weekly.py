@@ -305,12 +305,80 @@ def week_facts(by_session: dict[dt.date, Snapshot], friday: dt.date,
 _NUM = re.compile(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?")
 
 
+_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+# A reference period in a cell or title: "Oct 2026", "quarter to Aug 2026",
+# "Q3 2026". Its year is not a figure: the 7 December export gave AutoZone
+# the values [53.89, 2026, 56.05].
+_PERIOD = re.compile(r"\b(?:(?P<m>" + "|".join(_MONTHS) + r")[a-z]*\.?|Q(?P<q>[1-4]))\s+"
+                     r"(?P<y>(?:19|20)\d{2})\b")
+
+
 def _values(text: str) -> list[float]:
     """The figures in a calendar cell ("+0.3%", "254K", "$2.35", a fall printed
     with a true minus sign), as numbers, so the figure check can find them in
-    the fact pack."""
-    t = (text or "").replace("\u2212", "-")
+    the fact pack. The year of a reference period is not one of them."""
+    t = _PERIOD.sub(" ", (text or "").replace("\u2212", "-"))
     return [float(m.replace(",", "")) for m in _NUM.findall(t)]
+
+
+def _first(text: str) -> tuple[float | None, str | None]:
+    """The first figure in a cell and the words after it: ("-105.0bn
+    dollars") -> (-105.0, "bn dollars")."""
+    t = _PERIOD.sub(" ", (text or "").replace("\u2212", "-"))
+    m = _NUM.search(t)
+    if not m:
+        return None, None
+    unit = re.sub(r"\s+", " ", t[m.end():].split(",")[0]).strip() or None
+    return float(m.group(0).replace(",", "")), unit
+
+
+def _period_before(title: str) -> str | None:
+    """The period the prior figure refers to: the one before the event's
+    own ("Trade balance, Oct 2026" -> "Sep 2026", "GDP, Q3 2026" -> "Q2 2026")."""
+    m = _PERIOD.search(title or "")
+    if not m:
+        return None
+    y = int(m.group("y"))
+    if m.group("m"):
+        i = _MONTHS.index(m.group("m")[:3]) - 1
+        return f"{_MONTHS[i % 12]} {y - (i < 0)}"
+    q = int(m.group("q")) - 1
+    return f"Q{q or 4} {y - (q == 0)}"
+
+
+def structured(r: dict, source: str | None = None) -> dict:
+    """The figures of a calendar row in their own fields.
+
+    macro      prior_value, prior_unit, prior_period (the period before the
+               event's own, when its title names one); actual_value and
+               actual_unit when it was out when the page was read
+    earnings   eps_estimate and fiscal_period as the source states them,
+               eps_actual when reported, eps_prior (null: the source does
+               not give it), source
+    """
+    out: dict = {}
+    if r.get("type") == "earnings":
+        est = re.search(r"EPS\s*([-+]?\d+(?:\.\d+)?)", r.get("previous") or "")
+        act = re.search(r"EPS\s*([-+]?\d+(?:\.\d+)?)", r.get("actual") or "")
+        per = re.search(r",\s*(.+)$", r.get("previous") or "")
+        out.update({"eps_estimate": float(est.group(1)) if est else None,
+                    "fiscal_period": per.group(1).strip() if per else None,
+                    "eps_actual": float(act.group(1)) if act else None,
+                    "eps_prior": None, "source": source})
+        return out
+    rng = re.match(r"\s*([-+]?\d+(?:\.\d+)?)\s*(?:to|-)\s*([-+]?\d+(?:\.\d+)?)\s*(\S*)",
+                   r.get("previous") or "")
+    if rng:                                     # a policy band: "3.75 to 4.00%"
+        value, unit = None, rng.group(3) or None
+        out["prior_range"] = [float(rng.group(1)), float(rng.group(2))]
+    else:
+        value, unit = _first(r.get("previous"))
+    out.update({"prior_value": value, "prior_unit": unit,
+                "prior_period": (_period_before(r.get("title"))
+                                 if value is not None or rng else None)})
+    if r.get("actual"):
+        out["actual_value"], out["actual_unit"] = _first(r["actual"])
+    return out
 
 
 class _CalendarPage(HTMLParser):
@@ -426,13 +494,13 @@ def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None 
     for monday in sorted({d - dt.timedelta(days=d.weekday())
                           for d in (session + dt.timedelta(days=1), nxt)}):
         key = monday.isoformat()
+        url = f"{SITE_URL}/calendar/week/{key}/"
         try:
-            page = pages[key] if pages is not None else _fetch(
-                f"{SITE_URL}/calendar/week/{key}/")
+            page = pages[key] if pages is not None else _fetch(url)
         except Exception as e:  # noqa: BLE001
             log.warning("Site calendar unavailable for the week of %s: %s", key, e)
             continue
-        rows += parse_calendar(page)
+        rows += [{**r, "source": url} for r in parse_calendar(page)]
     keep = [r for r in rows
             if r["date"] and session.isoformat() < r["date"] <= nxt.isoformat()
             and r["imp"] in ("High", "Medium")
@@ -442,9 +510,33 @@ def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None 
     picked = sorted(range(len(keep)), key=lambda i: keep[i]["imp"] != "High")[:max_rows]
     keep = [keep[i] for i in sorted(picked)]
     return [{"date": r["date"], "time": r["time"], "event": r["title"],
-             "region": r["country"], "consensus": "", "prior": r["previous"],
-             "importance": r["imp"], "values": r["values"]}
+             "region": r["country"], "type": r["type"], "consensus": "",
+             "prior": r["previous"], "importance": r["imp"],
+             # The prior's figures only: an actual out before the export was
+             # written is after the session, and kept in its own field.
+             "values": _values(r["previous"]),
+             **structured(r, r["source"])}
             for r in keep]
+
+
+def released_calendar(session: dt.date, pages: dict[str, str] | None = None) -> list[dict]:
+    """The session's own High and Medium events that are out, with the prior
+    as the page shows it now (revised, where the release revised it). The
+    note compares that with the prior the previous delivery exported."""
+    monday = session - dt.timedelta(days=session.weekday())
+    url = f"{SITE_URL}/calendar/week/{monday.isoformat()}/"
+    try:
+        page = pages[monday.isoformat()] if pages is not None else _fetch(url)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Site calendar unavailable for the week of %s: %s", monday, e)
+        return []
+    return [{"date": r["date"], "time": r["time"], "event": r["title"],
+             "region": r["country"], "type": r["type"], "importance": r["imp"],
+             "prior": r["previous"], "actual": r["actual"], "values": r["values"],
+             **structured(r, url)}
+            for r in parse_calendar(page)
+            if r["date"] == session.isoformat() and r["actual"]
+            and r["imp"] in ("High", "Medium") and r["type"] in ("macro", "earnings")]
 
 
 # ---------------------------------------------------------------- writing

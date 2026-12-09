@@ -235,6 +235,17 @@ def main(argv: list[str] | None = None) -> int:
             log.exception("Calendar check failed. Events go out unchecked.")
     calendar = [official_calendar.annotate(e) if isinstance(e, dict) else e
                 for e in calendar]
+    # The session's own events that are out, with the prior the previous
+    # delivery exported beside the one shown now (andra/history.py).
+    if not (args.demo or replay):
+        try:
+            from andra import history
+            from andra.weekly import released_calendar
+            out = history.released(released_calendar(date))
+            if out:
+                facts["calendar_released"] = out
+        except Exception:  # noqa: BLE001
+            log.exception("Released events not read.")
     # Each event's weekday, worked out from its date, so the writer never
     # has to recall one.
     for e in calendar:
@@ -543,6 +554,8 @@ def main(argv: list[str] | None = None) -> int:
     from andra import history
     history.record([{"key": k, **r} for k, r in mf.snap.to_dict("index").items()
                     if r.get("date") == date.isoformat()], date)
+    history.record_calendar([e for e in facts.get("calendar") or [] if isinstance(e, dict)],
+                            date)
     if not args.force:
         _mark_published(date)
     return 0

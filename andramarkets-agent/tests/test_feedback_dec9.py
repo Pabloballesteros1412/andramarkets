@@ -85,7 +85,12 @@ from pathlib import Path                                # noqa: E402
 import pytest                                           # noqa: E402
 
 import replay                                           # noqa: E402
-from andra import data, futures, history                # noqa: E402
+from andra import data                                  # noqa: E402
+
+try:                                                    # not in the code before the fix
+    from andra import futures, history
+except ImportError:                                     # pragma: no cover
+    futures = history = None
 from verifiers.common import rows_by_key                # noqa: E402
 
 DAYS = Path(os.getenv("ANDRA_VERIFY_DAYS") or Path(__file__).resolve().parent.parent / "replay")
@@ -155,3 +160,76 @@ def test_every_difference_is_explained(on_7_december):
         unexplained.append(key)
     assert unexplained == []
     assert snap["prev_basis"].notna().all() and snap["prev_date"].notna().all()
+
+
+# 3. The calendar. The site's rows of the week of 7 December 2026, as its
+#    page printed them (AutoZone's actual was out before the 7 December
+#    export was written, at 12:12 UTC on 8 December).
+from andra import official_calendar, weekly          # noqa: E402
+
+WEEK = """<table><tbody class="cl__day-group" data-day="2026-12-08">
+<tr class="cl__row" data-type="earnings" data-imp="Medium"><td class="cl__ny">Before open</td>
+<th><span class="cl__ev">AutoZone, Inc., AZO</span></th><td class="cl__region">US</td>
+<td class="cl__prior">Est. EPS 53.89, quarter to Aug 2026</td>
+<td class="cl__actual"><a class="cl__act">EPS 56.05</a><span class="cl__react">
+<span class="cl__rlabel">First session</span> -6.74%, S&amp;P 500 +0.48%</span></td></tr>
+<tr class="cl__row" data-type="macro" data-imp="Medium"><td class="cl__ny">8:30 am</td>
+<th><span class="cl__ev">Trade balance, Oct 2026</span></th><td class="cl__region">US</td>
+<td class="cl__prior">-105.0bn dollars</td></tr>
+<tr class="cl__row" data-type="macro" data-imp="High"><td class="cl__ny">9:00 pm</td>
+<th><span class="cl__ev">Consumer and producer prices (CPI, PPI)</span></th>
+<td class="cl__region">China</td><td class="cl__prior"></td></tr>
+</tbody></table>"""
+
+
+def _calendar():
+    return {e["event"]: e for e in weekly.daily_calendar(
+        END, dt.date(2026, 12, 8), pages={"2026-12-07": WEEK})}
+
+
+def test_autozone_has_its_figures_in_their_own_fields():
+    az = _calendar()["AutoZone, Inc., AZO"]
+    assert az["values"] == [53.89]                  # was [53.89, 2026, 56.05]
+    assert (az["eps_estimate"], az["fiscal_period"], az["eps_actual"], az["eps_prior"]) == (
+        53.89, "quarter to Aug 2026", 56.05, None)
+    assert az["source"].endswith("/calendar/week/2026-12-07/")
+
+
+def test_the_trade_balance_prior_has_its_period():
+    tb = _calendar()["Trade balance, Oct 2026"]
+    assert (tb["prior_value"], tb["prior_unit"], tb["prior_period"]) == (
+        -105.0, "bn dollars", "Sep 2026")
+
+
+def test_china_cpi_is_at_0930_beijing():
+    events = list(_calendar().values())
+    kept, _, counts = official_calendar.validate(events, END, dt.date(2026, 12, 8), readers={})
+    cn = next(e for e in kept if e["region"] == "China")
+    assert (cn["date"], cn["time"], cn["time_utc"]) == ("2026-12-08", "8:30 pm",
+                                                        "2026-12-09T01:30:00Z")
+    assert cn["corrected_from"] == {"date": "2026-12-08", "time": "9:00 pm"}
+    assert cn["verified"] == "time_rule" and counts["time_rule"] == 1
+
+
+def test_a_revised_prior_is_shown_beside_the_exported_one(tmp_path):
+    path = tmp_path / "calendar.csv"
+    sent = dict(_calendar()["Trade balance, Oct 2026"],
+                prior_published="2026-11-05T13:30:00Z")
+    history.record_calendar([sent], END, path)
+    out_now = dict(sent, prior="-104.5bn dollars", actual="-98.2bn dollars")
+    got, = history.released([out_now], path)
+    assert (got["prior_as_exported"], got["prior"], got["prior_revised"]) == (
+        "-105.0bn dollars", "-104.5bn dollars", True)
+    assert (got["prior_period"], got["prior_published"], got["prior_exported_on"]) == (
+        "Sep 2026", "2026-11-05T13:30:00Z", "2026-12-07")
+
+
+def test_the_prior_publication_comes_from_the_bodys_schedule():
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    bea = {"U.S. International Trade in Goods and Services": [
+        dt.datetime(2026, 11, 5, 8, 30, tzinfo=ny), dt.datetime(2026, 12, 8, 8, 30, tzinfo=ny)]}
+    events = [_calendar()["Trade balance, Oct 2026"]]
+    kept, _, _ = official_calendar.validate(events, END, dt.date(2026, 12, 8),
+                                            readers={"BEA": lambda s, e: bea})
+    assert (kept[0]["verified"], kept[0]["prior_published"]) == (True, "2026-11-05T13:30:00Z")
