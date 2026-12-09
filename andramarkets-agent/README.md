@@ -318,10 +318,8 @@ only ever added to it, never renamed or removed.
   delivery; metals, grains and softs, the first month of the active cycle
   whose delivery has not started. The row carries `contract` (exchange code,
   e.g. `BZG27`) and `contract_month`. The previous close is the same
-  contract's close of the previous session, from `data/history/futures.csv`
-  (written after each published run and committed with `.last_published`);
-  `prev_source` says `history`, or `exchange` when the history does not have
-  it. On 1, 2 and 3 December 2026 Brent went out on the March contract.
+  contract's settlement of the previous session. On 1, 2 and 3 December 2026
+  Brent went out on the March contract.
 - **Crude cross-check.** WTI and Brent against the exchange's own settlement
   of the same contract, read from ICE's public product pages (ICE Brent and
   ICE WTI, which settles on the NYMEX price; `andra/settlements.py`). No key
@@ -355,3 +353,31 @@ only ever added to it, never renamed or removed.
   pair; "best across any region" against every region; and no auction,
   speech or earnings that is not in the calendar. The sentences that went
   out on 1 and 3 December are tests (`tests/test_claims_real.py`).
+- **Feedback of 9 December 2026** (on the 7 December export; tests in
+  `tests/test_feedback_dec9.py`):
+  - Correlations are measured on each market's own sessions, paired by date,
+    over the S&P 500's last 60 sessions. They were the last 60 rows of the
+    forward-filled frame, whose calendar has weekends: 60 calendar days, 41
+    sessions. `spx_correlation_window` gives the intended lookback, the
+    dates paired per index and the rules.
+  - Previous values. `data/history/published.csv` keeps every published
+    close, written after each delivery and committed with
+    `.last_published`. Currencies and digital assets move from the previous
+    delivery's value. Every other series moves from the official close (a
+    future's settlement), and `prev_published` and `prev_revised` say when
+    that differs from what was published. Each row has `prev_date`,
+    `prev_time`, `prev_basis`, `prev_source`, `series_id` and `time_basis`
+    (`observed` or `date_only`).
+  - Calendar:
+    - China's NBS publishes at 09:30 Beijing, and its events get that time
+      (`verified: "time_rule"`).
+    - Macro priors have `prior_value`, `prior_unit`, `prior_period` and
+      `prior_published`.
+    - Earnings have `eps_estimate`, `fiscal_period`, `eps_actual` and
+      `eps_prior`, and `values` holds no year.
+    - `calendar_released` shows the prior exported beside the prior once
+      the release is out (`data/history/calendar.csv`).
+  - `series_status` covers every series owed for the session, with a
+    reason. The lists and `off_session_reasons` are read from it.
+  - Claims: positioning or flows only as one possible explanation, and a
+    "usual" relationship only with `cross_asset_correlation_60d`.
