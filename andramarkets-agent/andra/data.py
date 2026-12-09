@@ -697,6 +697,10 @@ def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None,
             # The instrument's own last print, never the run's date.
             "date": s.index[-1].date().isoformat(),
             "time": times.get(key),
+            # observed: the source's own time of the print; date_only: the
+            # source gives the session date only (a daily bar), as for most
+            # rows of a run made after the next day's quotes have started.
+            "time_basis": "observed" if times.get(key) else "date_only",
             "retrieved_at": retrieved.get(key),
             "contract": (contracts.get(key) or {}).get("symbol"),
             "contract_last": (contracts.get(key) or {}).get("last"),

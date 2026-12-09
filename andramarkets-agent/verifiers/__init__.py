@@ -44,8 +44,8 @@ def verify_facts(facts: dict, second: dict | None = None,
     the exchange's settlements for crude (andra/settlements.py)."""
     t0 = time.monotonic()
     accepted = accepted_series()
-    facts["off_session_reasons"] = freshness.off_session_reasons(facts, now)
     freshness.stamp_status(facts, now)
+    facts["off_session_reasons"] = freshness.off_session_reasons(facts, now)
     a = freshness.verify(facts, now)
     b, detail = crosscheck.verify(facts, second, settled)
     c = consistency.verify(facts)

@@ -176,13 +176,21 @@ def stamp_status(facts: dict, now: dt.datetime | None = None) -> None:
     walk({k: v for k, v in facts.items() if k not in ROW_BLOCKS})
     for k in facts.get("series_without_print") or []:
         main[k] = status_of(k, None, day, now)
+    # A series whose last print is too old to make a row (the S&P Merval on
+    # 7 December 2026) is still owed: it was listed as not yet published,
+    # with the reason late, and missing from series_late and series_status.
+    for k in facts.get("series_not_yet_published") or []:
+        if k not in main:
+            main[k] = (market_status(k, day), _DATA_STATUS[explain(k, day, now)])
+    # One status per series, with its reason; every list below is read from it.
+    status = {k: {"market_status": m, "data_status": d,
+                  "reason": "missing" if d == "missing" else explain(k, day, now)}
+              for k, (m, d) in sorted(main.items()) if d != "available" or m != "open"}
+    facts["series_status"] = status
     facts["series_off_session"] = sorted(
-        k for k in rows if k in main and main[k][0] in ("holiday", "closed"))
-    facts["series_pending"] = sorted(k for k in rows if k in main and main[k][1] == "pending")
-    facts["series_late"] = sorted(k for k in rows if k in main and main[k][1] == "late")
-    facts["series_status"] = {
-        k: {"market_status": m, "data_status": d} for k, (m, d) in sorted(main.items())
-        if d != "available" or m != "open"}
+        k for k, v in status.items() if v["market_status"] in ("holiday", "closed"))
+    facts["series_pending"] = sorted(k for k, v in status.items() if v["data_status"] == "pending")
+    facts["series_late"] = sorted(k for k, v in status.items() if v["data_status"] == "late")
     fxa = facts.get("fx_analysis")
     if isinstance(fxa, dict) and fxa.get("pairs"):
         fxa["pairs_off_session"] = [p["key"] for p in fxa["pairs"] if p.get("off_session")]
@@ -191,8 +199,11 @@ def stamp_status(facts: dict, now: dt.datetime | None = None) -> None:
 
 
 def off_session_reasons(facts: dict, now: dt.datetime | None = None) -> dict[str, str]:
-    day = session_date(facts)
-    return {k: explain(k, day, now) for k in sorted(not_of_session(facts))}
+    """Why each series is not of the session. After stamp_status, the reasons
+    of series_status, so the lists and the reasons cannot disagree."""
+    day, status = session_date(facts), facts.get("series_status") or {}
+    return {k: status[k]["reason"] if k in status else explain(k, day, now)
+            for k in sorted(not_of_session(facts) | set(status))}
 
 
 def _future_dates(o, session: str, path: str = ""):

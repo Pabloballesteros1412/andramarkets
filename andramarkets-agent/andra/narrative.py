@@ -305,7 +305,8 @@ _NOT_FOR_WRITER = {"calc", "methodology", "retrieved_at", "export_at", "inputs",
                    "prev_date", "prev_time", "prev_basis", "prev_source",
                    "prev_published", "prev_revised", "series_id", "paired",
                    "return_definition", "missing_rule", "holiday_rule",
-                   "corr_ust2y_window", "calendar_released"}
+                   "corr_ust2y_window", "calendar_released",
+                   "time_basis"}
 
 
 def for_writer(facts: dict) -> dict:

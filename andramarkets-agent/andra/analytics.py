@@ -658,6 +658,10 @@ def methodology(mf: MarketFrame | None = None) -> dict:
                         "prev_revised says whether it differs",
             "series_id": "the series' own key, the same in every delivery",
         },
+        "observation_time": "time is the source's own time of the print, with its zone "
+                            "(time_basis observed); time_basis date_only when the source "
+                            "gives only the session date; retrieved_at is when the "
+                            "agent read it (UTC)",
         "spx_correlation_60d": "Pearson correlation of daily percentage changes "
                                "over the sessions in spx_correlation_window: "
                                + CORR_RULES["return_definition"] + "; "
@@ -713,7 +717,7 @@ def fact_pack(mf: MarketFrame) -> dict:
     target = mf.asof.isoformat()
 
     def blk(name, cols=("name", "last", "prev", "chg", "ytd", "high52", "low52",
-                        "date", "time", "retrieved_at")):
+                        "date", "time", "time_basis", "retrieved_at")):
         d = mf.block(name)
         if d.empty:
             return []

@@ -233,3 +233,46 @@ def test_the_prior_publication_comes_from_the_bodys_schedule():
     kept, _, _ = official_calendar.validate(events, END, dt.date(2026, 12, 8),
                                             readers={"BEA": lambda s, e: bea})
     assert (kept[0]["verified"], kept[0]["prior_published"]) == (True, "2026-11-05T13:30:00Z")
+
+
+# 4. Observation times and one status per series.
+import verifiers                                        # noqa: E402
+
+
+def test_merval_late_without_a_row_is_in_every_list():
+    """7 December: merval was in series_not_yet_published, reason late, and in
+    neither series_late nor series_status."""
+    facts = {"date": "2026-12-07", "americas": [], "series_without_print": [],
+             "series_not_yet_published": ["merval"]}
+    now = dt.datetime(2026, 12, 8, 12, 12, tzinfo=dt.timezone.utc)
+    verifiers.verify_facts(facts, now=now)
+    assert facts["series_status"]["merval"] == {
+        "market_status": "open", "data_status": "late", "reason": "late"}
+    assert "merval" in facts["series_late"]
+    assert facts["off_session_reasons"]["merval"] == "late"
+
+
+def test_every_listed_series_has_one_status_and_a_reason():
+    folder = DAYS / "2026-12-07" / "input"
+    if not folder.is_dir():
+        pytest.skip("archived run of 2026-12-07 not fetched")
+    facts = replay.load_folder(folder)["facts"]
+    for k in ("series_status", "series_late", "series_pending", "series_off_session",
+              "off_session_reasons"):
+        facts.pop(k, None)
+    verifiers.verify_facts(facts, now=dt.datetime(2026, 12, 8, 12, 12, tzinfo=dt.timezone.utc))
+    status = facts["series_status"]
+    listed = (set(facts["series_late"]) | set(facts["series_pending"])
+              | set(facts["series_off_session"]) | set(facts["series_not_yet_published"]))
+    assert listed <= set(status)
+    assert all(facts["off_session_reasons"][k] == v["reason"] for k, v in status.items())
+    assert {k for k, v in status.items() if v["data_status"] == "late"} == set(facts["series_late"])
+
+
+def test_a_row_says_whether_its_time_was_observed():
+    from andra.data import snapshot
+    idx = pd.to_datetime(["2026-12-04", "2026-12-07"])
+    raw = pd.DataFrame({"spx": [7300.0, 7222.54], "ftse": [10976.3, 10976.9]}, index=idx)
+    snap = snapshot(raw, times={"spx": "2026-12-07T16:00:00-05:00"})
+    assert snap.at["spx", "time_basis"] == "observed"
+    assert snap.at["ftse", "time_basis"] == "date_only" and snap.at["ftse", "time"] is None
