@@ -119,8 +119,21 @@ def test_a_first_estimate_has_no_previous_one():
     flash = next(e for e in rows if e["event"] == "GDP, preliminary flash, Q3 2026")
     assert flash["reference_period"] == "Q3 2026"
     assert flash["prior_period"] == "+0.6% q/q" and flash["previous_estimate"] is None
-    # Company results measure no period the title names.
-    assert all(e["reference_period"] is None for e in rows if "EPS" in e["prior_period"])
+    # A company's column is the analysts' estimate, never a prior figure.
+    assert not any("EPS" in e["prior_period"] for e in rows)
+
+
+def test_an_eps_estimate_is_not_a_prior_figure():
+    """9 December 2026: Costco went out with prior_period "Est. EPS 6.53,
+    quarter to Aug 2026"."""
+    from andra import weekly as w
+    rows = w.daily_calendar(dt.date(2026, 12, 4), dt.date(2026, 12, 7), _pages())
+    tol = next(e for e in rows if e["event"] == "Toll Brothers, Inc., TOL")
+    assert (tol["eps_estimate"], tol["prior_period"], tol["reference_period"]) == (
+        "4.84", "", None)
+    assert w._EPS.search("Est. EPS 6.53, quarter to Aug 2026").group(1) == "6.53"
+    assert w._QUARTER.search("Est. EPS 6.53, quarter to Aug 2026").group(0) == \
+        "quarter to Aug 2026"
 
 
 # ------------------------------------------------------ 4. one status list

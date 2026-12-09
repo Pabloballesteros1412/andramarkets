@@ -483,6 +483,10 @@ def previous_estimates(events: list[dict], pages: dict[str, str] | None = None) 
             e["previous_estimate_release"] = {"date": r["date"], "event": r["title"]}
 
 
+_EPS = re.compile(r"Est\.? EPS\s*(-?\d+(?:\.\d+)?)")
+_QUARTER = re.compile(r"(?:quarter|half|year) (?:to|ending) \w+ \d{4}")
+
+
 def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None = None,
                    max_rows: int = 12) -> list[dict]:
     """The daily close's calendar: every High or Medium event dated after the
@@ -513,6 +517,15 @@ def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None 
             "consensus": "", "prior_period": r["previous"],
             "importance": r["imp"], "values": _values(r["previous"])}
            for r in keep]
+    # A company's column holds the analysts' estimate, not a prior figure:
+    # "Est. EPS 6.53, quarter to Aug 2026" went out as Costco's prior_period
+    # on 9 December 2026.
+    for e, r in zip(out, keep):
+        if r["type"] == "earnings":
+            est = _EPS.search(r["previous"])
+            quarter = _QUARTER.search(r["previous"])
+            e.update(prior_period="", eps_estimate=est.group(1) if est else None,
+                     reference_period=quarter.group(0) if quarter else None)
     previous_estimates(out, pages)
     for e in out:
         e["values"] += _values(e["previous_estimate"] or "")

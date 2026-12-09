@@ -406,7 +406,7 @@
         <span>{{ "Consensus" if cons else "Region" }}</span><span>Prior</span></div>
       {% for c in calendar %}
       <div class="cal-row" style="grid-template-columns:30mm 1fr 22mm 22mm"><span class="t">{{ c.day ~ " · " if c.day }}{{ c.time }}</span><span>{{ c.event }}</span>
-        <span>{{ c.consensus if cons else c.region }}</span><span>{{ c.prior_period if c.prior_period is defined else c.prior }}</span></div>
+        <span>{{ c.consensus if cons else c.region }}</span><span>{{ ("Est. EPS " ~ c.eps_estimate) if c.eps_estimate else (c.prior_period if c.prior_period is defined else c.prior) }}</span></div>
       {% endfor %}
     </div>
   </div>

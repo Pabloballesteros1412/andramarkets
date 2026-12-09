@@ -682,6 +682,8 @@ def methodology(mf: MarketFrame | None = None) -> dict:
                      "release_date": "the date the figure is published",
                      "reference_period": "the period the figure measures (Q3 2026, "
                                          "Oct 2026), when the release names one",
+                     "eps_estimate": "a company's results: the analysts' expected "
+                                     "EPS (the site's Estimate column), not a prior figure",
                      "prior_period": "the figure for the period before "
                                      "reference_period, as last published",
                      "previous_estimate": "an earlier estimate of reference_period "
