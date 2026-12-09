@@ -26,6 +26,7 @@ from dataclasses import dataclass, field as dc_field
 import numpy as np
 import pandas as pd
 
+from . import raw as sources
 from .universe import (BLOCKS, FX, FX_LOCAL, FX_MORE, Instrument, all_instruments,
                        fx_only_keys)
 
@@ -102,6 +103,10 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
     meta = t.history_metadata or {}
     price, when, tz = (meta.get("regularMarketPrice"), meta.get("regularMarketTime"),
                        meta.get("exchangeTimezoneName"))
+    sources.capture(ins.key, "yahoo", f"{ins.ticker} 1d {start}..{end}",
+                    sources.frame_body(h, {"regularMarketPrice": price,
+                                           "regularMarketTime": when}),
+                    h["Close"], market_price=price, market_time=when)
     stamp = None
     if price is not None and when and tz:
         ts = pd.Timestamp(when, unit="s", tz="UTC").tz_convert(tz)
@@ -296,6 +301,9 @@ def _fred(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFram
                 out[i.key] = fred.get_series(i.ticker, observation_start=start,
                                              observation_end=end)
                 retrieved[i.key] = _utc_now()
+                sources.capture(i.key, "fred", f"{i.ticker} {start}..{end}",
+                                sources.frame_body(out[i.key]), out[i.key],
+                                received_at=retrieved[i.key])
             except Exception as e:  # noqa: BLE001
                 log.warning("FRED %s failed (attempt %d): %s", i.ticker, attempt, e)
                 failed.append(i)
@@ -322,18 +330,21 @@ def _bis(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame
     for attempt in (1, 2):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
-                raw = pd.read_csv(io.BytesIO(r.read()))
+                body = r.read()
             at = _utc_now()
+            table = pd.read_csv(io.BytesIO(body))
             break
         except Exception as e:  # noqa: BLE001
             log.warning("BIS policy rates failed (attempt %d): %s", attempt, e)
             if attempt == 2:
                 return pd.DataFrame()
             time.sleep(5)
-    wide = raw.pivot_table(index="TIME_PERIOD", columns="REF_AREA", values="OBS_VALUE")
+    wide = table.pivot_table(index="TIME_PERIOD", columns="REF_AREA", values="OBS_VALUE")
     wide.index = pd.to_datetime(wide.index)
     keys = {i.ticker: i.key for i in instrs}
     df = wide[[a for a in wide.columns if a in keys]].rename(columns=keys)
+    for k in df.columns:
+        sources.capture(k, "bis", url, body, df[k], received_at=at)
     df.attrs["retrieved"] = {k: at for k in df.columns}
     return df
 
@@ -378,7 +389,7 @@ def _rows(text: str, sep: str, date_re: str, fmt: str, col: int = 1,
     return pd.Series(out, dtype=float).sort_index()
 
 
-def _official_one(ticker: str, start: dt.date, end: dt.date) -> pd.Series:
+def _official_one(ticker: str, start: dt.date, end: dt.date, key: str = "") -> pd.Series:
     src, code = ticker.split(":", 1)
     if src == "bbk":      # Deutsche Bundesbank
         flow, key = code.split("/", 1)
@@ -412,7 +423,9 @@ def _official_one(ticker: str, start: dt.date, end: dt.date) -> pd.Series:
     else:
         raise ValueError(f"unknown official source {src!r}")
     s = s[~s.index.duplicated(keep="last")]
-    return s[(s.index >= pd.Timestamp(start)) & (s.index <= pd.Timestamp(end))]
+    s = s[(s.index >= pd.Timestamp(start)) & (s.index <= pd.Timestamp(end))]
+    sources.capture(key or ticker, "official", ticker, txt, s)
+    return s
 
 
 def _official(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame:
@@ -422,7 +435,7 @@ def _official(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.Data
     for i in instrs:
         for attempt in (1, 2):
             try:
-                s = _official_one(i.ticker, start, end)
+                s = _official_one(i.ticker, start, end, i.key)
                 if not s.empty:
                     out[i.key] = s
                     retrieved[i.key] = _utc_now()
@@ -462,14 +475,20 @@ def _treasury(asof: dt.date) -> dict[str, float]:
     two decimals as FRED carries them. Empty until the Treasury has posted."""
     out = {}
     for name, tag in (("yield", "BID_CURVE_DATE"), ("real_yield", "TIPS_CURVE_DATE")):
-        for day in _get(TREASURY_URL.format(name)).split("<G_NEW_DATE>")[1:]:
+        body, at, found = _get(TREASURY_URL.format(name)), _utc_now(), {}
+        for day in body.split("<G_NEW_DATE>")[1:]:
             m = re.search(rf"<{tag}>([^<]+)<", day)
             if not m or pd.to_datetime(m.group(1), format="%d-%b-%y").date() != asof:
                 continue
             for key, col in TREASURY.items():
                 v = re.search(rf"<{col}>\s*([\d.]+)\s*<", day)
                 if v:
-                    out[key] = round(float(v.group(1)), 2)
+                    out[key] = found[key] = round(float(v.group(1)), 2)
+        for key in found or [k for k, c in TREASURY.items()
+                             if (c.startswith("TC_")) == (name == "real_yield")]:
+            sources.capture(key, "treasury", TREASURY_URL.format(name), body,
+                        {asof.isoformat(): found[key]} if key in found else None,
+                        received_at=at)
     return out
 
 
@@ -487,8 +506,10 @@ FX_GAP, FX_LOCAL_GAP = 4.0, 1.0     # % between Yahoo's close and the ECB fix
 
 def _ecb_fixes() -> pd.DataFrame:
     """Units of each currency per euro, by date."""
+    body = _get(ECB_URL)
+    sources.capture("ecb_fixes", "ecb", ECB_URL, body)
     days = re.findall(r'<Cube time="([\d-]+)">(.*?)</Cube>\s*(?=<Cube time|</Cube>)',
-                      _get(ECB_URL), flags=re.S)
+                      body, flags=re.S)
     df = pd.DataFrame({d: dict(re.findall(r'currency="(\w+)" rate="([\d.]+)"', b))
                        for d, b in days}).T.astype(float)
     df.index = pd.to_datetime(df.index)
@@ -646,6 +667,7 @@ def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None,
             "high52": float(s.tail(252).max()), "low52": float(s.tail(252).min()),
             # The instrument's own last print, never the run's date.
             "date": s.index[-1].date().isoformat(),
+            "prev_as_of": s.index[-2].date().isoformat(),
             "time": times.get(key),
             "retrieved_at": retrieved.get(key),
             "contract": (contracts.get(key) or {}).get("symbol"),

@@ -360,7 +360,8 @@ def test_no_change_of_the_day_from_late_treasuries():
     checked = verifiers.verify_facts(facts)
     assert checked["status"]["freshness"] == "passed"
     assert not verifiers.blocking(checked["failures"])
-    assert facts["off_session_reasons"]["ust10y"] == "not_yet_published"
+    assert facts["series_status"]["ust10y"] == {"market_status": "open", "data_status": "pending"}
+    assert "off_session_reasons" not in facts
 
 
 def test_fact_pack_is_rounded_and_has_one_average_per_instrument():
@@ -482,6 +483,10 @@ def _live_run(monkeypatch, tmp_path, frame, write):
         return mf
 
     monkeypatch.setattr(data, "load", load)
+    from andra import history, raw, snapshot_time
+    monkeypatch.setattr(snapshot_time, "fix", lambda mf, before: {})
+    monkeypatch.setattr(raw, "RAW", tmp_path / "raw")
+    monkeypatch.setattr(history, "HISTORY", tmp_path / "history")
     monkeypatch.setattr(crosscheck, "fetch_second_source", lambda date: {})
     monkeypatch.setattr(run_daily, "_calendar", lambda date, live=True: [])
     monkeypatch.setattr(narrative, "write", write)
@@ -578,8 +583,10 @@ def test_breakevens_of_the_session_need_no_date(dec1):
         stale = r["key"] == "real10y"
         r.update(date="2026-11-30" if stale else facts["date"], off_session=stale,
                  as_of="2026-11-30" if stale else facts["date"])
-    for name in ("series_off_session", "series_not_yet_published"):
-        facts[name] = sorted(set(facts[name]) - {"be5y", "be10y", "fwd5y5y"} | {"real10y"})
+    st = facts.setdefault("series_status", {})
+    for k in ("be5y", "be10y", "fwd5y5y"):
+        st[k] = {"market_status": "open", "data_status": "available"}
+    st["real10y"] = {"market_status": "open", "data_status": "pending"}
     ok = {"rates": "Breakevens softened, the 10-year breakeven down 2bp."}
     assert [f for f in claims.verify(ok, facts) if f.check == "bond_date"] == []
     bad = {"rates": "The 10-year TIPS yield rose 10bp."}
@@ -622,12 +629,13 @@ def test_a_market_that_traded_did_print(dec1):
     for r in facts["apac"]:
         if r["key"] in ("asx", "nz50"):
             r.update(date="2026-11-30", as_of="2026-11-30", off_session=True)
-    facts["off_session_reasons"] = dict(facts.get("off_session_reasons") or {},
-                                        asx="late", nz50="late")
+    st = facts.setdefault("series_status", {})
+    st.update(asx={"market_status": "open", "data_status": "late"},
+              nz50={"market_status": "open", "data_status": "late"})
     bad = {"international": "The ASX 200 and NZX 50 did not print for this session."}
     assert [f.series for f in claims.verify(bad, facts)
             if f.check == "closed_market"] == ["asx", "nz50"]
-    facts["off_session_reasons"]["nz50"] = "holiday"
+    st["nz50"] = {"market_status": "holiday", "data_status": "available"}
     ok = {"international": "New Zealand's NZX 50 was closed for a holiday."}
     assert [f for f in claims.verify(ok, facts) if f.check == "closed_market"] == []
 

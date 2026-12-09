@@ -36,14 +36,13 @@ def accepted_series() -> set[str]:
 
 def verify_facts(facts: dict, second: dict | None = None,
                  now: dt.datetime | None = None) -> dict:
-    """A, B and C on the fact pack. Adds to the pack: off_session_reasons,
+    """A, B and C on the fact pack. Adds to the pack: series_status and
     each row's market_status and data_status (freshness.stamp_status), and
     suspect = true on every row the cross-check could not stand behind (unless
     the series was accepted). `second` is the second source's closes by key,
     {} when it could not be read, None when it was not asked for."""
     t0 = time.monotonic()
     accepted = accepted_series()
-    facts["off_session_reasons"] = freshness.off_session_reasons(facts, now)
     freshness.stamp_status(facts, now)
     a = freshness.verify(facts, now)
     b, detail = crosscheck.verify(facts, second)

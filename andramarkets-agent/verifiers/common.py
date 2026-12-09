@@ -61,11 +61,11 @@ def of_session(r: dict, facts: dict) -> bool:
 
 def not_of_session(facts: dict) -> set[str]:
     """Keys whose print is not from the session reported on, whatever the
-    reason: a market without a session, or a figure pending or late. (A row's
-    off_session flag now says only the first; its data_status the rest.)"""
-    out = set(facts.get("series_off_session") or []) | set(
-        facts.get("series_not_yet_published") or []) | set(
-        facts.get("series_pending") or []) | set(facts.get("series_late") or [])
+    reason: a market without a session, or a figure pending, late or missing
+    (series_status). A row's off_session flag says only the first; its
+    data_status the rest."""
+    out = {k for k, s in (facts.get("series_status") or {}).items()
+           if s.get("market_status") != "open" or s.get("data_status") != "available"}
     out |= {k for k, r in rows_by_key(facts).items()
             if r.get("off_session") or (row_date(r) and row_date(r) != facts.get("date"))}
     return out

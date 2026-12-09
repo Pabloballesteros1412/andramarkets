@@ -209,6 +209,22 @@ def main(argv: list[str] | None = None) -> int:
         mf = load(date)
         if replay and args.replay_data == "history":
             mf = replay_mod.pin_to_archive(mf, replay["facts"])
+        elif not replay:
+            # Currencies and digital assets at one time, 16:00 New York, with
+            # prev from the last export (data/history/).
+            from andra import history, snapshot_time
+            try:
+                before = history.previous(date)
+                fixed = snapshot_time.fix(mf, before)
+                log.info("24-hour markets at %s New York: %d series.",
+                         snapshot_time.SNAPSHOT.strftime("%H:%M"), len(fixed))
+                for k, why in snapshot_time.revisions(mf, before).items():
+                    log.warning("%s: %s", k, why)
+            except Exception:  # noqa: BLE001
+                log.exception("24-hour snapshot failed: quoted as read.")
+        # What each source answered and when (data/raw/YYYY-MM-DD/).
+        from andra import raw
+        log.info("Source responses recorded in %s.", raw.write(date))
     log.info("Snapshot ready: %d series, %d with no print.", len(mf.snap), len(mf.missing))
 
     # 2 · Writing
@@ -241,6 +257,16 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(e, dict) and e.get("date") and "weekday" not in e:
             e["weekday"] = dt.date.fromisoformat(e["date"]).strftime("%A")
     facts["calendar"] = calendar
+    # The last export's labels, for "turned", "flipped", "moved into"
+    # (verifiers.claims.state_change). A replay keeps the archived ones.
+    if replay:
+        if replay["facts"].get("previous_labels"):
+            facts["previous_labels"] = replay["facts"]["previous_labels"]
+    elif not args.demo:
+        from andra import history
+        before = history.previous(date)
+        if before:
+            facts["previous_labels"] = {"date": before["date"], "labels": before["labels"]}
 
     # 1b. Verification of the fact pack: freshness, cross-check, consistency.
     # A failure on a key series holds the note here, before the model is
@@ -527,6 +553,9 @@ def main(argv: list[str] | None = None) -> int:
          ctx, note.audit_ok, len(mf.missing), len(stills), fx=fx_check,
          warnings=manifest["verification"]["warnings"])
     log.info("Delivered to %s", os.environ["MAIL_TO"])
+    # What went out, for the next run's prev and state checks.
+    from andra import history
+    history.record(facts)
     manifest["run_seconds"] = round(time.monotonic() - started, 1)
     manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
                              encoding="utf-8")

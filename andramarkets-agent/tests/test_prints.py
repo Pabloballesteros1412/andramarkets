@@ -124,7 +124,7 @@ def test_rows_carry_their_own_date_and_flag():
     assert (spx["date"], spx["time"], spx["off_session"]) == \
         ("2026-10-21", "2026-10-21T16:31:21-04:00", False)
     assert (nky["date"], nky["time"], nky["off_session"]) == ("2026-10-20", None, True)
-    assert facts["series_off_session"] == ["nky"]
+    assert facts["series_status"] == {}            # every series printed something
 
 
 def fake_hourly(monkeypatch, daily, hourly, tz):

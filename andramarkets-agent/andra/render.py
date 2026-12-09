@@ -223,7 +223,7 @@ def _curve_note(cur: dict) -> str:
     names = {"ust2y": "the 2-year", "ust5y": "the 5-year",
              "ust10y": "the 10-year", "ust30y": "the 30-year"}
     mx = max(shift, key=lambda k: abs(shift[k]))
-    return (f"The curve saw a {cur.get('move_type', 'shift')}. "
+    return (f"Curve move: {cur.get('move_type', 'shift')}. "
             f"{names.get(mx, mx).capitalize()} moved most at {f_bp(shift[mx])}. "
             f"The spread between the largest and smallest move across the curve "
             f"was {f_num(max(shift.values()) - min(shift.values()), 1)} bp.")
