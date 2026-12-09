@@ -240,8 +240,8 @@ def demo_note() -> Note:
         "duration. It is not asking for more compensation to hold inflation "
         "risk.\n\n"
         "Three things kept the move contained.\n\n"
-        "Credit did not follow. Investment grade and high yield spreads held, "
-        "and the primary market stayed open.\n\n"
+        "Credit did not follow. The investment grade and high yield ETFs held "
+        "their ground.\n\n"
         "Sector dispersion was wide. We read a market that discriminates as rotating. A "
         "market that is cutting risk sells everything at once.\n\n"
         "The volatility term structure stayed upward sloping. Protection is "
@@ -251,7 +251,7 @@ def demo_note() -> Note:
         "tiktok": "US stocks closed lower. The move started in the bond market, "
         "not the stock market. Long-dated Treasury yields rose while short yields "
         "sat still. Inflation expectations barely moved, so this was about term "
-        "premium. Credit spreads held. Sector dispersion stayed wide. Both of "
+        "premium. Credit held up. Sector dispersion stayed wide. Both of "
         "those we read as rotation, not panic. The 10-year is the level that decides "
         "what happens next.",
     }, audit_ok=True)

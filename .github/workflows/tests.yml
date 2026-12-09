@@ -2,9 +2,9 @@ name: Tests
 
 # The agent's unit tests, plus one archived day replayed end to end
 # (tests/test_replay.py): the 21 October 2026 run is fetched from its
-# archive release with the workflow token, and so are the two runs the
-# verifiers are tested against (tests/test_verifiers.py): 30 November and
-# 1 December 2026, the notes that went out with errors. Read-only: nothing is sent,
+# archive release with the workflow token, and so are the runs the
+# verifiers are tested against (tests/test_verifiers.py): 30 November,
+# 1, 2 and 4 December 2026, the notes that went out with errors. Read-only: nothing is sent,
 # committed or archived, and no secret is passed.
 
 on:
@@ -50,6 +50,7 @@ jobs:
           python -c "import pathlib, replay; replay.fetch('2026-12-01', pathlib.Path('replay/2026-12-01/input'), '46756866181')"
           python -c "import pathlib, replay; replay.fetch('2026-12-02', pathlib.Path('replay/2026-12-02/input'), '47000347974')"
           python -c "import pathlib, replay; replay.fetch('2026-12-03', pathlib.Path('replay/2026-12-03/input'), '47223280756')"
+          python -c "import pathlib, replay; replay.fetch('2026-12-04', pathlib.Path('replay/2026-12-04/input'), '47442341563')"
 
       - name: Tests
         env:

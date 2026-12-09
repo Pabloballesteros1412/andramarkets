@@ -146,6 +146,16 @@ note is not published while one fails. So:
   it, and never present it as how markets moved today.
 - A spread narrows when it moves toward zero: a spread of -18bp that goes to
   -22bp has widened.
+- Moving averages: technicals.vs_ma50_pct and vs_ma200_pct are the close
+  against the average; negative means the close is below it, so the average
+  is above the close. Only instruments with a technicals row have one.
+- The pack holds no history beyond streaks, moving averages, the 52-week
+  range, one month of factor_spreads and the year to date: no "the week's
+  gains", no "worst day in a while".
+- credit holds ETF prices (LQD, HYG, EMB...), not spreads: write what the
+  ETFs did, never that spreads widened, tightened or held.
+- An index is never a constituent of another index; rank it among the
+  indices of its region.
 - Calendar: copy each event's time exactly as given (it is New York time),
   name its day from its weekday field and no other day, and give the period
   it refers to only as the event states it.
@@ -192,8 +202,8 @@ where they add to the read.
 
 ===europe===
 Two paragraphs: the euro area benchmarks against the broad STOXX Europe 600,
-the UK, Switzerland, the Nordics and the periphery. Which countries led and
-lagged, and the Bund.
+the UK, Switzerland, Sweden (OMX Stockholm 30, the only Nordic index in the
+pack) and the periphery. Which countries led and lagged, and the Bund.
 
 ===asia===
 Two paragraphs: Japan, then China and Hong Kong, then India, Korea and Taiwan,
@@ -212,7 +222,8 @@ over three months. Second, the 10-year sovereigns in global_sovereigns and the
 Treasury's spread over them (sovereign_spreads).
 
 ===credit===
-One paragraph: spreads, primary market, tone of credit.
+One paragraph: the credit ETFs (credit), what they did and the tone of
+credit. They are prices, not spreads, and the pack has no primary market.
 
 ===fx===
 One paragraph: dollar, G10 crosses, EM bloc.
