@@ -68,8 +68,6 @@ class FakeTicker:
 @pytest.fixture()
 def brent_on(monkeypatch, tmp_path):
     import yfinance as yf
-    from andra import history
-    monkeypatch.setattr(history, "HISTORY", tmp_path / "published.csv")
     monkeypatch.setattr(data.time, "sleep", lambda s: None)
     ins = next(i for i in all_instruments() if i.key == "brent")
 
@@ -95,53 +93,22 @@ def test_brent_is_the_reference_contract_close(brent_on, day, last, prev, chg):
     assert contract["symbol"] == "BZG27"
 
 
-def _basis(key, contract, last, prev, prev_date, day):
-    snap = pd.DataFrame([{"key": key, "last": last, "prev": prev, "chg": (last / prev - 1) * 100,
-                          "date": day, "prev_date": prev_date, "contract": contract}]
-                        ).set_index("key")
-    return data.prev_basis(snap, dt.date.fromisoformat(day)).loc[key]
-
-
-def test_prev_is_the_contracts_settlement_and_a_revision_is_said(brent_on):
-    from andra import history
-    history.record([{"key": "brent", "contract": "BZG27", "last": 95.30}],
-                   dt.date(2026, 12, 2))           # what the 2 December note said
+def test_a_settlement_other_than_the_published_close_is_a_revision(brent_on):
+    # Had the 2 December note said 95.21 (a last trade), against BZG27's
+    # settlement of 95.33, the 3 December
+    # row keeps the settlement and says why it is not the figure published
+    # (snapshot_time.revisions, against data/history/).
+    from types import SimpleNamespace
+    from andra import snapshot_time
     last, prev, contract = brent_on("2026-12-03")
-    assert (last, prev) == (92.94, 95.33)          # the settlement
-    r = _basis("brent", "BZG27", last, prev, "2026-12-02", "2026-12-03")
-    assert (r["prev_basis"], r["prev_published"], r["prev_revised"]) == (
-        "settlement", 95.30, True)
-
-
-def test_another_contract_in_the_history_is_not_a_revision(brent_on):
-    from andra import history
-    history.record([{"key": "brent", "contract": "BZH27", "last": 92.66}],
-                   dt.date(2026, 12, 2))
-    last, prev, _ = brent_on("2026-12-03")
-    r = _basis("brent", "BZG27", last, prev, "2026-12-02", "2026-12-03")
-    assert prev == 95.33 and r["prev_revised"] is None and r["prev_published"] is None
-
-
-def test_the_history_keeps_one_row_per_session_and_series(tmp_path):
-    from andra import history
-    path = tmp_path / "h.csv"
-    day = dt.date(2026, 12, 3)
-    history.record([{"key": "brent", "contract": "BZG27", "last": 90.0}], day, path)
-    history.record([{"key": "brent", "contract": "BZG27", "last": 92.94,
-                     "time": "2026-12-03T14:30:00-05:00"},
-                    {"key": "spx", "contract": None, "last": 7000.5}], day, path)
-    assert path.read_text().splitlines() == [
-        "date,key,contract,close,time",
-        "2026-12-03,brent,BZG27,92.94,2026-12-03T14:30:00-05:00",
-        "2026-12-03,spx,,7000.5,"]
-    assert history.published("brent", day, "BZG27", path)["close"] == 92.94
-    assert history.published("spx", day, "", path)["time"] is None
-
-
-def test_the_seeded_history_has_the_market_closes():
-    from andra import history
-    for day, close in (("2026-12-01", 94.79), ("2026-12-02", 95.33), ("2026-12-03", 92.94)):
-        assert history.published("brent", dt.date.fromisoformat(day), "BZG27")["close"] == close
+    assert (last, prev) == (92.94, 95.33)
+    snap = pd.DataFrame([{"key": "brent", "last": last, "prev": prev,
+                          "prev_as_of": "2026-12-02"}]).set_index("key")
+    previous = {"date": "2026-12-02",
+                "series": {"brent": {"last": 95.21, "as_of": "2026-12-02"}}}
+    got = snapshot_time.revisions(SimpleNamespace(snap=snap), previous)
+    assert got["brent"].startswith("revision: the export of 2026-12-02 published 95.21 ")
+    assert "95.33" in got["brent"]
 
 
 # ----------------------------------------------------- the exchange's rules
@@ -316,7 +283,6 @@ def test_crude_is_read_again_once_settled_and_nothing_else(monkeypatch):
     monkeypatch.setattr(data, "PROVIDERS", {"yahoo": yahoo})
     monkeypatch.setattr(data, "_treasury", lambda asof: {})
     monkeypatch.setattr(data, "_ecb_fixes", lambda: (_ for _ in ()).throw(OSError("off")))
-    monkeypatch.setattr(data, "prev_basis", lambda snap, asof: snap)
     mf = data.load(dt.date(2026, 12, 9), settle=lambda: order.append("settled"))
     assert order == ["settled"] and calls[1] == ["brent", "wti"]
     assert mf.raw.at[days[1], "brent"] == 89.70

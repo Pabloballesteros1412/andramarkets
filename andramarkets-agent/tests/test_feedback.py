@@ -107,7 +107,7 @@ def test_every_derived_figure_carries_its_date_and_inputs(facts):
     assert region["as_of"] == "2026-12-02"
     assert {"key": "nky", "name": "Nikkei 225", "as_of": "2026-12-02", "counted": True}.items() \
         <= region["constituents"][0].items()
-    assert facts["spx_correlation_window"]["sessions"] == 60
+    assert facts["spx_correlation_window"]["lookback_sessions"] == 60
     assert facts["extremes"]["as_of"] == "2026-12-02"
     pair = next(p for p in facts["fx_analysis"]["pairs"] if p["key"] == "usdjpy")
     assert pair["as_of"] == "2026-12-02" and pair["inputs"][0] == {"key": "usdjpy",
@@ -179,7 +179,7 @@ def test_pending_data_is_never_off_session():
     assert rows["ust10y"]["off_session"] is False
     assert (rows["ust10y"]["market_status"], rows["ust10y"]["data_status"]) == ("open", "pending")
     assert rows["asx"]["data_status"] == "late" and rows["spx"]["data_status"] == "available"
-    assert "ust10y" in facts["series_pending"] and "ust10y" not in facts["series_off_session"]
+    assert facts["series_status"]["ust10y"] == {"market_status": "open", "data_status": "pending"}
     assert facts["series_status"]["oat10"]["data_status"] == "missing"
     # The checks that need "not of the session" still see it.
     assert "ust10y" in verifiers.common.not_of_session(facts)
@@ -193,7 +193,7 @@ def test_a_holiday_is_the_only_off_session(facts):
     freshness.stamp_status(facts)
     nky = next(r for r in facts["apac"] if r["key"] == "nky")
     assert nky["off_session"] is True and nky["market_status"] == "holiday"
-    assert "nky" in facts["series_off_session"] and "nky" not in facts["series_pending"]
+    assert facts["series_status"]["nky"] == {"market_status": "holiday", "data_status": "available"}
     # Every other row is now a print of another day in a market that traded.
     spx = next(r for r in facts["us_equity"] if r["key"] == "spx")
     assert spx["off_session"] is False and spx["data_status"] == "late"

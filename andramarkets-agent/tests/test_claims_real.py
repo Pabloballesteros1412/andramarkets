@@ -139,6 +139,6 @@ def test_a_reading_written_as_fact_holds_the_note():
 
 def test_the_pack_no_longer_calls_a_mixed_move_parallel():
     from andra.analytics import move_type
-    assert move_type([0.0, 1.0, 1.0, 0.0]) == "little changed"
-    assert move_type([1.0, 2.0, 2.0, 1.0]) == "parallel shift"
-    assert move_type([-1.0, 0.0, 2.0, 3.0]) != "parallel shift"
+    assert not move_type([0.0, 1.0, 1.0, 0.0]).startswith("parallel")
+    assert move_type([1.0, 2.0, 2.0, 1.0]) == "parallel rise"
+    assert not move_type([-1.0, 0.0, 2.0, 3.0]).startswith("parallel")

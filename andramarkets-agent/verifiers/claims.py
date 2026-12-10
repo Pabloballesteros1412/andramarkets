@@ -29,6 +29,10 @@ compares it with the pack:
     credit_spreads   spreads said to have moved, from ETF prices (a warning)
     every_measure    "by every measure" against the risk barometer's split
     prior_level      a level quoted that is the instrument's prior close
+    state_change     "turned", "flipped", "moved into" said of a label (the
+                     risk barometer, a curve slope's sign, a side of a moving
+                     average, a run's direction) that the last export, in
+                     data/history/, already gave
     interpretation   a cause, a support, a rotation or a change of regime
                      written as fact and not as the desk's reading
     universals       "every", "all", "across the board", "uniformly"
@@ -51,7 +55,8 @@ import calendar as _cal
 import datetime as dt
 import re
 
-from andra.analytics import INDEX_FX
+from andra import history
+from andra.analytics import INDEX_FX, LABELS
 from andra.narrative import _NAMES, _TERMS
 from andra.universe import BLOCKS
 
@@ -314,7 +319,8 @@ _RUN_ON = re.compile(
     r"(?:\s+of\s+(?:(?P<up2>strength|gains)|(?P<down2>weakness|losses|declines)))?\b",
     re.I)
 _SNAPPED = re.compile(r"\b(?:snapp?ed|broke|ended|halted)\b[^.;]{0,50}?\b(?:streak|run)\b", re.I)
-_PRIOR_RUN = re.compile(r"\b(?:prior|previous|preceding|preceded|followed|before|after|"
+_PRIOR_RUN = re.compile(r"\b(?:prior|previous|preceding|preceded|follow(?:s|ed|ing)|"
+                        r"after|before|"
                         r"earlier|snapp?ed|snapping|broke|breaking|ended|ending|"
                         r"halted|halting)\b", re.I)
 _GAIN = re.compile(r"\b(?:gains?|rises?|advances?|up|higher|winning|positive|rally|"
@@ -366,9 +372,10 @@ def streaks(section, sentence, facts, ctx) -> list[Failure]:
                  f"{n} sessions cannot be stated.", "no streak claim", m.group(0))
             continue
         run = tech[key]["streak_sessions"]
-        # The phrase's own word first: in "a single session higher after a
-        # four-session losing streak" (9 December 2026) "higher" is nearby
-        # but the run of four is the losing one.
+        # The run's own words first ("a 4-session losing streak"): the words
+        # around it may be another move's. On 9 December 2026 "its single
+        # session higher follows a 4-session losing streak" was read as a
+        # run of 4 up, and the note was held after two rewrites.
         near = sentence[max(0, m.start() - 30):m.end() + 30]
         said = (1 if _GAIN.search(m.group(0)) else -1 if _LOSS.search(m.group(0))
                 else 1 if _GAIN.search(near) else -1 if _LOSS.search(near) else 0)
@@ -951,12 +958,14 @@ _CLOSED = re.compile(r"^(?:'s)?(?:\s+\w+){0,3}?\s+(?:did not trade|was closed|we
 
 def closed_markets(section, sentence, facts, ctx) -> list[Failure]:
     out = []
-    reasons = facts.get("off_session_reasons") or {}
+    status = facts.get("series_status") or {}
     for s, e, key in instruments(sentence):
         if not _CLOSED.match(sentence[e:]) or key not in ctx["rows"]:
             continue
-        why = reasons.get(key)
-        if key not in ctx["stale"] or (why and why != "holiday"):
+        st = status.get(key) or {}
+        shut = st.get("market_status") in ("holiday", "closed")
+        why = st.get("data_status")
+        if key not in ctx["stale"] or not shut:
             out.append(Failure(
                 CLAIMS, "closed_market",
                 f"The note says {ctx['rows'][key]['name']} did not trade; "
@@ -1306,7 +1315,7 @@ def curve_shape(section, sentence, facts, ctx) -> list[Failure]:
     from andra.analytics import move_type
     shift = (facts.get("curve") or {}).get("shift") or {}
     v = [x for x in shift.values() if x is not None]
-    if len(v) < 2 or move_type(v) == "parallel shift":
+    if len(v) < 2 or move_type(v).startswith("parallel"):
         return []
     return [Failure(CLAIMS, "curve_shape",
                     "The note calls the curve's move parallel; the tenors did not all "
@@ -1829,12 +1838,68 @@ def usual_relationship(section, sentence, facts, ctx) -> list[Failure]:
     return out
 
 
+# ------------------------------------------------------------ state change
+_STATE = re.compile(r"\b(?:turned|turns|flipped|flips|moved into|moves into)\b"
+                    r"(?!\s+(?:out|on|around)\b)", re.I)
+_RISK_LABEL = re.compile(r"\b(?:" + "|".join(sorted((re.escape(n) for _, n in LABELS),
+                                                       key=len, reverse=True))
+                         + r")\b|\bbarometer\b", re.I)
+_STATE_SLOPE = re.compile(r"\b(2s10s|5s30s|3m10y)\b")
+_SIGN = re.compile(r"\b(?:invert\w*|positive|negative|upright)\b", re.I)
+_MA_SIDE = re.compile(r"\b(above|below)\b[^.;]{0,40}?\b(50|200)-day", re.I)
+_RUN = re.compile(r"^\s*(?:\w+\s+){0,1}?(higher|lower|up|down|positive|negative)\b", re.I)
+
+
+def _state_path(sentence: str, m, ctx) -> str | None:
+    """The label a verb of a change of state is said of, by path."""
+    after = sentence[m.end():]
+    if "into losses" in after[:60] or "into gains" in after[:60]:
+        return None                           # gains_into_losses
+    if _RISK_LABEL.search(after[:60]) or "barometer" in sentence[:m.start()].lower():
+        return "risk_barometer"
+    slope = _STATE_SLOPE.search(sentence)
+    if slope and _SIGN.search(after[:40]):
+        return f"curve.{slope.group(1)}"
+    subj = _before(instruments(sentence), m.start())
+    ma = _MA_SIDE.search(after)
+    if subj and ma:
+        return f"technicals.{subj[2]}.vs_ma{ma.group(2)}"
+    if subj and _RUN.match(after):
+        return f"technicals.{subj[2]}.streak"
+    return None
+
+
+def state_change(section, sentence, facts, ctx) -> list[Failure]:
+    """A verb of a change of state is true only if the label was another one
+    in the last export (data/history/, as facts.previous_labels)."""
+    out = []
+    for m in _STATE.finditer(sentence):
+        path = _state_path(sentence, m, ctx)
+        if not path:
+            continue
+        now = ctx["labels"].get(path)
+        before = (facts.get("previous_labels") or {}).get("labels") or {}
+        was, day = before.get(path), (facts.get("previous_labels") or {}).get("date")
+        if now is None or (was is not None and was != now):
+            continue
+        out.append(Failure(
+            CLAIMS, "state_change",
+            f'"{m.group(0)}" says {path} changed; '
+            + (f"it was {was} in the export of {day} and is {now} now."
+               if was is not None else
+               "there is no earlier label in data/history to say it did."),
+            section, sentence, expected=f"{path} other than {now} on {day}" if day
+            else f"{path} in the last export", found=f"{was} -> {now}",
+            series=path.split(".")[1] if path.startswith("technicals.") else ""))
+    return out
+
+
 # --------------------------------------------------------------------- run
 SENTENCE_CHECKS = (fx_direction, direction, streaks, rankings, membership,
                    dollar_terms, correlations, spreads, closed_markets, calendar,
                    weekday_dates, ahead_of, suspect, moving_averages, geography,
                    constituents, gains_into_losses, no_history, credit_spreads,
-                   every_measure, prior_level, interpretation, universals,
+                   every_measure, prior_level, state_change, interpretation, universals,
                    curve_shape, breadth, factor_favor, policy_moves, events,
                    positioning, usual_relationship)
 
@@ -1866,6 +1931,7 @@ def context(facts: dict) -> dict:
             _cal.day_name[dt.date.fromisoformat(e["date"]).weekday()]
             for e in facts.get("calendar") or [] if e.get("date")},
         "earlier": [],
+        "labels": history.labels(facts),
     }
 
 

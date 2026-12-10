@@ -26,7 +26,8 @@ from dataclasses import dataclass, field as dc_field
 import numpy as np
 import pandas as pd
 
-from . import futures, history
+from . import futures
+from . import raw as sources
 from .universe import (BLOCKS, FX, FX_LOCAL, FX_MORE, Instrument, all_instruments,
                        fx_only_keys)
 
@@ -104,6 +105,10 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
     meta = t.history_metadata or {}
     price, when, tz = (meta.get("regularMarketPrice"), meta.get("regularMarketTime"),
                        meta.get("exchangeTimezoneName"))
+    sources.capture(ins.key, "yahoo", f"{ins.ticker} 1d {start}..{end}",
+                    sources.frame_body(h, {"regularMarketPrice": price,
+                                           "regularMarketTime": when}),
+                    h["Close"], market_price=price, market_time=when)
     stamp = None
     if price is not None and when and tz:
         ts = pd.Timestamp(when, unit="s", tz="UTC").tz_convert(tz)
@@ -204,8 +209,8 @@ def _on_reference(key: str, root: str, s: pd.Series, end: dt.date):
     reference contract (andra/futures.py): the day's close is that
     contract's, and the close before it is the same contract's settlement of
     the previous session. The longer history (averages, 52-week range) stays
-    the continuous series. What the previous delivery published for that
-    contract is compared in prev_basis.
+    the continuous series. A settlement that differs from what the last
+    export published gets a prev_basis (snapshot_time.revisions).
 
     Returns the series and the contract: {symbol (exchange code), last,
     prev}, or None when the contract could not be read; the series is then
@@ -281,6 +286,9 @@ def _fred(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFram
                 out[i.key] = fred.get_series(i.ticker, observation_start=start,
                                              observation_end=end)
                 retrieved[i.key] = _utc_now()
+                sources.capture(i.key, "fred", f"{i.ticker} {start}..{end}",
+                                sources.frame_body(out[i.key]), out[i.key],
+                                received_at=retrieved[i.key])
             except Exception as e:  # noqa: BLE001
                 log.warning("FRED %s failed (attempt %d): %s", i.ticker, attempt, e)
                 failed.append(i)
@@ -307,18 +315,21 @@ def _bis(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame
     for attempt in (1, 2):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
-                raw = pd.read_csv(io.BytesIO(r.read()))
+                body = r.read()
             at = _utc_now()
+            table = pd.read_csv(io.BytesIO(body))
             break
         except Exception as e:  # noqa: BLE001
             log.warning("BIS policy rates failed (attempt %d): %s", attempt, e)
             if attempt == 2:
                 return pd.DataFrame()
             time.sleep(5)
-    wide = raw.pivot_table(index="TIME_PERIOD", columns="REF_AREA", values="OBS_VALUE")
+    wide = table.pivot_table(index="TIME_PERIOD", columns="REF_AREA", values="OBS_VALUE")
     wide.index = pd.to_datetime(wide.index)
     keys = {i.ticker: i.key for i in instrs}
     df = wide[[a for a in wide.columns if a in keys]].rename(columns=keys)
+    for k in df.columns:
+        sources.capture(k, "bis", url, body, df[k], received_at=at)
     df.attrs["retrieved"] = {k: at for k in df.columns}
     return df
 
@@ -363,7 +374,7 @@ def _rows(text: str, sep: str, date_re: str, fmt: str, col: int = 1,
     return pd.Series(out, dtype=float).sort_index()
 
 
-def _official_one(ticker: str, start: dt.date, end: dt.date) -> pd.Series:
+def _official_one(ticker: str, start: dt.date, end: dt.date, key: str = "") -> pd.Series:
     src, code = ticker.split(":", 1)
     if src == "bbk":      # Deutsche Bundesbank
         flow, key = code.split("/", 1)
@@ -397,7 +408,9 @@ def _official_one(ticker: str, start: dt.date, end: dt.date) -> pd.Series:
     else:
         raise ValueError(f"unknown official source {src!r}")
     s = s[~s.index.duplicated(keep="last")]
-    return s[(s.index >= pd.Timestamp(start)) & (s.index <= pd.Timestamp(end))]
+    s = s[(s.index >= pd.Timestamp(start)) & (s.index <= pd.Timestamp(end))]
+    sources.capture(key or ticker, "official", ticker, txt, s)
+    return s
 
 
 def _official(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame:
@@ -407,7 +420,7 @@ def _official(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.Data
     for i in instrs:
         for attempt in (1, 2):
             try:
-                s = _official_one(i.ticker, start, end)
+                s = _official_one(i.ticker, start, end, i.key)
                 if not s.empty:
                     out[i.key] = s
                     retrieved[i.key] = _utc_now()
@@ -447,14 +460,20 @@ def _treasury(asof: dt.date) -> dict[str, float]:
     two decimals as FRED carries them. Empty until the Treasury has posted."""
     out = {}
     for name, tag in (("yield", "BID_CURVE_DATE"), ("real_yield", "TIPS_CURVE_DATE")):
-        for day in _get(TREASURY_URL.format(name)).split("<G_NEW_DATE>")[1:]:
+        body, at, found = _get(TREASURY_URL.format(name)), _utc_now(), {}
+        for day in body.split("<G_NEW_DATE>")[1:]:
             m = re.search(rf"<{tag}>([^<]+)<", day)
             if not m or pd.to_datetime(m.group(1), format="%d-%b-%y").date() != asof:
                 continue
             for key, col in TREASURY.items():
                 v = re.search(rf"<{col}>\s*([\d.]+)\s*<", day)
                 if v:
-                    out[key] = round(float(v.group(1)), 2)
+                    out[key] = found[key] = round(float(v.group(1)), 2)
+        for key in found or [k for k, c in TREASURY.items()
+                             if (c.startswith("TC_")) == (name == "real_yield")]:
+            sources.capture(key, "treasury", TREASURY_URL.format(name), body,
+                        {asof.isoformat(): found[key]} if key in found else None,
+                        received_at=at)
     return out
 
 
@@ -472,8 +491,10 @@ FX_GAP, FX_LOCAL_GAP = 4.0, 1.0     # % between Yahoo's close and the ECB fix
 
 def _ecb_fixes() -> pd.DataFrame:
     """Units of each currency per euro, by date."""
+    body = _get(ECB_URL)
+    sources.capture("ecb_fixes", "ecb", ECB_URL, body)
     days = re.findall(r'<Cube time="([\d-]+)">(.*?)</Cube>\s*(?=<Cube time|</Cube>)',
-                      _get(ECB_URL), flags=re.S)
+                      body, flags=re.S)
     df = pd.DataFrame({d: dict(re.findall(r'currency="(\w+)" rate="([\d.]+)"', b))
                        for d, b in days}).T.astype(float)
     df.index = pd.to_datetime(df.index)
@@ -580,7 +601,7 @@ def load(asof: dt.date | None = None, settle=None) -> MarketFrame:
     if missing:
         log.warning("No print for %d series: %s", len(missing), ", ".join(missing[:12]))
 
-    snap = prev_basis(snapshot(raw, times, retrieved, contracts), asof)
+    snap = snapshot(raw, times, retrieved, contracts)
     stale = [k for k in _stale(raw, asof) if k not in fx_only]
     if stale:
         log.warning("%d series had no print for %s and are quoted at their last "
@@ -591,71 +612,6 @@ def load(asof: dt.date | None = None, settle=None) -> MarketFrame:
 
 # The futures whose settlement the run waits for (andra/settlements.py).
 CRUDE_ROOTS = ("BZ", "CL")
-
-
-# Markets with no official close: the change is measured from the value the
-# previous delivery published. Monday's Solana on 7 December 2026 was -3.27%
-# from Sunday's bar and +5.40% from Friday's delivery.
-PUBLISHED_PREV_BLOCKS = ("fx", "fx_more", "digital")
-_SAME = 1e-9
-
-
-def _published_prev_keys() -> set[str]:
-    return {i.key for b in PUBLISHED_PREV_BLOCKS for i in BLOCKS[b]}
-
-
-def prev_basis(snap: pd.DataFrame, asof: dt.date, path=None) -> pd.DataFrame:
-    """Where each row's previous value comes from, against what the previous
-    delivery published (andra/history.py).
-
-    prev_basis   published (currencies, digital assets: the previous
-                 delivery's value), settlement (a future), official_close
-                 (every other series), or daily_close (a currency or digital
-                 asset whose previous delivery is not in the history: the
-                 source's previous daily bar)
-    prev_date    the date of that previous value; prev_time its time, when
-                 the history has it
-    prev_source  history or exchange
-    prev_published, prev_revised
-                 the value the previous delivery published for that date
-                 (same contract), and whether prev differs from it
-    series_id    the series' own key, the same in every delivery
-    """
-    if snap.empty:
-        return snap
-    snap = snap.copy()
-    otc = _published_prev_keys()
-    before = futures.previous_session(asof)
-    for col in ("prev_time", "prev_basis", "prev_source", "prev_published", "prev_revised"):
-        snap[col] = None
-    snap["series_id"] = snap.index
-    for key, r in snap.iterrows():
-        contract = r.get("contract") if isinstance(r.get("contract"), str) else None
-        if key in otc:
-            got = history.published(key, before, path=path)
-            if got is not None and r["date"] == asof.isoformat():
-                prev = got["close"]
-                snap.loc[key, ["prev", "prev_date", "prev_time", "prev_basis", "prev_source"]] = [
-                    prev, got["date"], got["time"], "published", "history"]
-                snap.loc[key, "chg"] = 100.0 * (float(r["last"]) / prev - 1.0)
-                snap.loc[key, "prev_revised"] = False
-                continue
-            snap.loc[key, ["prev_basis", "prev_source"]] = ["daily_close", "exchange"]
-            continue
-        snap.loc[key, ["prev_basis", "prev_source"]] = [
-            "settlement" if contract else "official_close", "exchange"]
-        got = history.published(key, dt.date.fromisoformat(r["prev_date"]),
-                                contract or "", path=path)
-        if got is None:
-            continue
-        prev = float(r["prev"])
-        revised = abs(got["close"] - prev) > _SAME * max(1.0, abs(prev))
-        snap.loc[key, "prev_revised"] = revised
-        if revised:
-            snap.loc[key, "prev_published"] = got["close"]
-        else:
-            snap.loc[key, "prev_time"] = got["time"]
-    return snap
 
 
 def _stale(raw: pd.DataFrame, asof: dt.date) -> list[str]:
@@ -703,7 +659,7 @@ def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None,
         rows.append({
             "key": key, "name": ins.name, "ticker": ins.ticker,
             "dec": ins.dec, "unit": ins.unit, "summary": ins.summary,
-            "last": last, "prev": prev, "prev_date": s.index[-2].date().isoformat(),
+            "last": last, "prev": prev,
             # Rates move in basis points, never in percent.
             "chg": (last - prev) * 100 if is_rate else 100.0 * (last / prev - 1.0),
             "w1": (s.iloc[-1] - s.iloc[-6]) * 100 if is_rate and len(s) > 6 else _ret(s, 5),
@@ -714,11 +670,8 @@ def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None,
             "high52": float(s.tail(252).max()), "low52": float(s.tail(252).min()),
             # The instrument's own last print, never the run's date.
             "date": s.index[-1].date().isoformat(),
+            "prev_as_of": s.index[-2].date().isoformat(),
             "time": times.get(key),
-            # observed: the source's own time of the print; date_only: the
-            # source gives the session date only (a daily bar), as for most
-            # rows of a run made after the next day's quotes have started.
-            "time_basis": "observed" if times.get(key) else "date_only",
             "retrieved_at": retrieved.get(key),
             "contract": (contracts.get(key) or {}).get("symbol"),
             "contract_last": (contracts.get(key) or {}).get("last"),

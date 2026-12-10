@@ -3,8 +3,8 @@ nothing observed on another day is used as the session's move.
 
 Three rules:
   1. No observation is dated after the session reported on.
-  2. A series that did not print for the session (off_session, or listed in
-     series_not_yet_published) takes no part in a change-of-the-day figure:
+  2. A series that did not print for the session (off_session, or a
+     series_status other than open and available) takes no part in a change-of-the-day figure:
      curve.shift, curve.move_type, a slope's or a sovereign spread's delta,
      a dollar return. A spread across two dates is marked mixed_dates.
   3. Each series without a print is explained from its market's calendar:
@@ -140,10 +140,11 @@ def status_of(key: str, date: str | None, day: dt.date,
 def stamp_status(facts: dict, now: dt.datetime | None = None) -> None:
     """market_status and data_status on every dated row of the pack, and
     off_session narrowed to what it says: the market held no session. A
-    pending or late figure is no longer off_session. In the root:
-    series_off_session (markets without a session), series_pending,
-    series_late and series_status (every series not available for the
-    session, with both statuses)."""
+    pending or late figure is no longer off_session. In the root,
+    series_status: every series of the pack with both statuses, the one list
+    of what printed and why not. Each region's excluded indices get their
+    reason: the market_status when the market held no session (holiday,
+    closed), else the data_status (pending, late, missing)."""
     day = session_date(facts)
     seen: dict[str, tuple] = {}
 
@@ -174,23 +175,23 @@ def stamp_status(facts: dict, now: dt.datetime | None = None) -> None:
         walk(facts.get(b))
     main = dict(seen)
     walk({k: v for k, v in facts.items() if k not in ROW_BLOCKS})
-    for k in facts.get("series_without_print") or []:
-        main[k] = status_of(k, None, day, now)
-    # A series whose last print is too old to make a row (the S&P Merval on
-    # 7 December 2026) is still owed: it was listed as not yet published,
-    # with the reason late, and missing from series_late and series_status.
-    for k in facts.get("series_not_yet_published") or []:
+    missing = [k for k, st in (facts.get("series_status") or {}).items()
+               if st.get("data_status") == "missing"]
+    missing += facts.get("series_without_print") or []     # archives before 8 Dec 2026
+    for k in missing:
         if k not in main:
-            main[k] = (market_status(k, day), _DATA_STATUS[explain(k, day, now)])
-    # One status per series, with its reason; every list below is read from it.
-    status = {k: {"market_status": m, "data_status": d,
-                  "reason": "missing" if d == "missing" else explain(k, day, now)}
-              for k, (m, d) in sorted(main.items()) if d != "available" or m != "open"}
-    facts["series_status"] = status
-    facts["series_off_session"] = sorted(
-        k for k, v in status.items() if v["market_status"] in ("holiday", "closed"))
-    facts["series_pending"] = sorted(k for k, v in status.items() if v["data_status"] == "pending")
-    facts["series_late"] = sorted(k for k, v in status.items() if v["data_status"] == "late")
+            main[k] = status_of(k, None, day, now)
+    for old in ("series_without_print", "series_not_yet_published", "series_off_session",
+                "series_pending", "series_late", "off_session_reasons"):
+        facts.pop(old, None)
+    facts["series_status"] = {
+        k: {"market_status": m, "data_status": d} for k, (m, d) in sorted(main.items())}
+    for region in (facts.get("global_equities") or {}).get("regions") or []:
+        for x in region.get("excluded") or []:
+            m, d = main.get(x["key"]) or status_of(x["key"], x.get("as_of"), day, now)
+            x["reason"] = m if m in ("holiday", "closed") else d
+            for f in ("market_status", "data_status", "off_session"):
+                x.pop(f, None)
     fxa = facts.get("fx_analysis")
     if isinstance(fxa, dict) and fxa.get("pairs"):
         fxa["pairs_off_session"] = [p["key"] for p in fxa["pairs"] if p.get("off_session")]
@@ -199,11 +200,8 @@ def stamp_status(facts: dict, now: dt.datetime | None = None) -> None:
 
 
 def off_session_reasons(facts: dict, now: dt.datetime | None = None) -> dict[str, str]:
-    """Why each series is not of the session. After stamp_status, the reasons
-    of series_status, so the lists and the reasons cannot disagree."""
-    day, status = session_date(facts), facts.get("series_status") or {}
-    return {k: status[k]["reason"] if k in status else explain(k, day, now)
-            for k in sorted(not_of_session(facts) | set(status))}
+    day = session_date(facts)
+    return {k: explain(k, day, now) for k in sorted(not_of_session(facts))}
 
 
 def _future_dates(o, session: str, path: str = ""):
@@ -343,7 +341,7 @@ def verify(facts: dict, now: dt.datetime | None = None) -> list[Failure]:
     for k, why in off_session_reasons(facts, now).items():
         if why == "late":
             fail("print_expected", f"{k} has no print for {session}, a day its market "
-                 f"traded: the last one is dated {day_of(k)}.", "series_off_session",
+                 f"traded: the last one is dated {day_of(k)}.", "series_status",
                  expected=f"a print dated {session}", found=str(day_of(k)), series=k,
                  severity="error" if k in ("spx", "ndx", "dji", "rut", "vix", "wti",
                                            "brent", "gold", "dxy", "eurusd", "usdjpy")

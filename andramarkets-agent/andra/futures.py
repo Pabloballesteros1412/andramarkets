@@ -125,8 +125,3 @@ def vendor_symbol(code: str) -> str:
 def month_name(code: str) -> str:
     """BZG27 -> February 2027."""
     return f"{_MONTH_NAMES[CODES.index(code[-3])]} 20{code[-2:]}"
-
-
-def previous_session(day: dt.date) -> dt.date:
-    """The NYSE session before `day`."""
-    return _before("NYSE", day, 1)

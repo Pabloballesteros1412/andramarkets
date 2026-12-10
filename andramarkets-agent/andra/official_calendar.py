@@ -22,9 +22,6 @@ event stays, unchecked.
 Bodies read: BEA, Federal Reserve, BLS, Eurostat and the ECB. China's NBS
 publishes at a fixed time (TIME_RULES): its events get that time, verified
 "time_rule". Company results and every other country stay unchecked.
-
-An event checked against a schedule gets prior_published: when the release
-before it on that schedule came out, the publication of the prior figure.
 """
 from __future__ import annotations
 
@@ -285,11 +282,6 @@ def validate(events: list[dict], session: dt.date, nxt: dt.date,
                     e.pop("weekday", None)
                     counts["corrected"] += 1
                 e["verified"] = True
-                # When the figure the site gives as prior came out: the
-                # release before this one on the same schedule.
-                earlier = [t for t in times if t < at]
-                if "prior_value" in e or "prior_range" in e:
-                    e["prior_published"] = _z(earlier[-1]) if earlier else None
         counts["verified" if e["verified"] is True else
                "time_rule" if e["verified"] == "time_rule" else "unchecked"] += 1
         kept.append(e)
