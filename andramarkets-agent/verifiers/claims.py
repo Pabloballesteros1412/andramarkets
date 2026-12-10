@@ -34,8 +34,16 @@ compares it with the pack:
                      average, a run's direction) that the last export, in
                      data/history/, already gave
     interpretation   a cause, a support, a rotation or a change of regime
-                     written as fact and not as the desk's reading (a
-                     warning: it is rewritten, it never holds the note)
+                     written as fact and not as the desk's reading
+    universals       "every", "all", "across the board", "uniformly"
+                     against every member of the group
+    curve_shape      "parallel" against the shift of every tenor
+    breadth          "narrow", "concentrated", "mega-cap-led" against
+                     the equal-weight S&P 500
+    factor_favor     "in growth's favor" against the factor spread's sign
+    policy_moves     "cut", "eased", "hiked" against the bank's moves
+    events           auctions, speeches, earnings and other events that
+                     are in neither the pack nor its calendar
 
 A claim is flagged only when its subject and its figure can be identified in
 the pack. A sentence that cannot be resolved is left alone: a false alarm
@@ -437,14 +445,15 @@ def streaks(section, sentence, facts, ctx) -> list[Failure]:
 
 # ----------------------------------------------------------------- rankings
 _GLOBAL = re.compile(r"\b(?:anywhere|in the world|worldwide|global set|"
-                     r"of any (?:market|index|region)|across (?:all|every) regions?)\b",
+                     r"of any (?:market|index|region)|(?:across|in) (?:all|every|any) (?:regions?|markets?)|"
+                     r"any region)\b",
                      re.I)
 _REGIONAL = re.compile(r"\b(?:regional|region|regionwide|in Asia|in Europe|Asian|"
                        r"European|hemisphere)\b", re.I)
 _LED_BY = re.compile(r"\bled by\b", re.I)
 _LED = re.compile(r"^(?:'s)?(?:\s+\w+)?\s+led\b")
 _SUPER = re.compile(
-    r"\b(?:(?P<max>best|strongest|top performer|biggest gain(?:er)?|largest gain(?:er)?|"
+    r"\b(?:(?P<max>best|strongest|standout|top performer|biggest gain(?:er)?|largest gain(?:er)?|"
     r"sharpest|highest)"
     r"|(?P<min>worst|weakest|laggard|lagged|biggest (?:decline|loss|loser)|lowest)"
     r"|(?P<wide>widest|largest|biggest|deepest)"
@@ -575,7 +584,15 @@ def rankings(section, sentence, facts, ctx) -> list[Failure]:
                          f"{len(table)}.", f"{_ordinal(rank)} of {len(table)}",
                          f"{top.group('n')} {m.group(0)}")
             continue
-        subject = _before(found, m.start(), floor) or _before(found, m.start())
+        # "the Nordics led, OMX up 0.81%, while the periphery lagged": a new
+        # clause after "while", "whereas" or "but" has its own subject, and
+        # when no instrument is named in it the superlative is not about one
+        # named before (check run of 3 December 2026).
+        turn = [t.end() for t in re.finditer(
+            r"\b(?:while|whereas|but)\s+(?=(?:the|a|an|its|their|most|many|some|other)\b)",
+            sentence[:m.start()], re.I)]
+        subject = _before(found, m.start(), max([floor] + turn)) or (
+            None if turn else _before(found, m.start()))
         if not subject:
             continue
         key = subject[2]
@@ -645,7 +662,11 @@ _AT_EXTREME = re.compile(
     r"\b(?:at|to|hit|hits|hitting|printed|printing|made|making|set|setting|reached|"
     r"touched|pushed to)\s+(?:a |an |its |another |their )?(?:fresh |new )?"
     r"(?:52-week|one-year|1-year|12-month)\s+(?P<side>high|low)s?\b"
-    r"|\ba (?:fresh|new) (?:52-week|one-year|1-year|12-month)\s+(?P<side2>high|low)\b", re.I)
+    r"|\ba (?:fresh|new) (?:52-week|one-year|1-year|12-month)\s+(?P<side2>high|low)\b"
+    r"|\ba (?:fresh|new) (?P<side3>high|low)\b(?! for the (?:day|session|week|month))"
+    r"|\b(?P<series>highest|lowest) (?:close |level |print |reading )?(?:in|of) the series\b",
+    re.I)
+_FOR_PAIR = re.compile(r"^\s+(?:for|in|on) (?:the )?(?P<pair>[A-Z]{3}/[A-Z]{3})\b")
 # An instrument is at its 52-week high or low only when its close is that
 # close: no distance is allowed (it was 0.5% until 2 December 2026).
 EXTREME_TOL = 0.0
@@ -672,10 +693,28 @@ def membership(section, sentence, facts, ctx) -> list[Failure]:
     found = sorted(found + [(m.start(), m.end(), "dxy")
                             for m in _THE_DOLLAR.finditer(sentence)])
     for m in _AT_EXTREME.finditer(sentence):
+        side = (m.group("side") or m.group("side2") or m.group("side3") or "").lower()
+        if m.group("series"):
+            side = "high" if m.group("series").lower() == "highest" else "low"
+        # "a 52-week low for USD/CHF": the pair named right after is the
+        # subject, and its own high or low is meant, not its currency's.
+        pair = _FOR_PAIR.match(sentence[m.end():])
+        if pair:
+            key = next((k for s_, e_, k in instruments(sentence[m.end():])
+                        if s_ == pair.start("pair")), None)
+            name = ctx["rows"].get(key, {}).get("name")
+            if name and name not in (highs if side == "high" else lows):
+                out.append(Failure(
+                    CLAIMS, "extremes",
+                    f"{name} is said to be at a 52-week {side}; the pack does not "
+                    f"have the pair there.", section, sentence,
+                    expected=f"extremes.{side}s: {sorted(highs if side == 'high' else lows)}",
+                    found=m.group(0) + sentence[m.end():m.end() + pair.end()], series=key))
+            continue
         subject = _before(found, m.start())
         if not subject:
             continue
-        key, side = subject[2], (m.group("side") or m.group("side2")).lower()
+        key = subject[2]
         name = ctx["rows"].get(key, {}).get("name")
         t = ctx["tech"].get(key) or {}
         dist = t.get("from_high52_pct" if side == "high" else "from_low52_pct")
@@ -1144,8 +1183,304 @@ def interpretation(section, sentence, facts, ctx) -> list[Failure]:
                 f"moved, not why: write it as the desk's reading.",
                 section, sentence,
                 expected='marked as a reading: "we read this as", "in our reading", "we see"',
-                found=m.group(0), severity="warn")]
+                found=m.group(0))]
     return []
+
+
+# --------------------------------------------------------------- universals
+# "every", "all", "across the board", "uniformly": the claim is about every
+# member of a group, so one member the other way is enough to fail it. On
+# 3 December 2026 "pressuring every major currency" went out with the won,
+# the rand and the yuan up against the dollar, and "every euro-denominated
+# index that rose locally still lost ground for a dollar investor" with the
+# BEL 20 up 0.11% in dollars.
+_ALL = re.compile(r"\b(?:every|all(?! but| of (?:its|their|the day|today))|each)\b"
+                  r"|\bacross the board\b|\buniformly\b", re.I)
+_UP_WORDS = re.compile(r"\b(?:rose|rise|rising|gained|gains?|advanced|climbed|rallied|"
+                       r"higher|firmed|strengthened|stronger|positive|in the green|up)\b", re.I)
+_DOWN_WORDS = re.compile(r"\b(?:fell|falling|fall|lost|losing|declined|slid|dropped|"
+                         r"lower|weakened|weaker|pressur\w*|weigh\w*|negative|"
+                         r"in the red|down|lost ground)\b", re.I)
+_UNIVERSAL_GROUPS = (
+    ("currencies", re.compile(r"\b(?:every|all|each)\s+(?:of the\s+)?(?:(?P<g>major|G10|"
+                              r"emerging(?:-market)?|EM)\s+)?currenc(?:y|ies)\b", re.I)),
+    ("euro_indices", re.compile(r"\b(?:every|all|each)\s+(?:of the\s+)?euro-denominated\s+"
+                                r"(?:equity\s+|stock\s+)?(?:ind(?:ex|ices)|benchmarks?|markets?)", re.I)),
+    ("sectors", re.compile(r"\b(?:every|all|each)\s+(?:of the\s+)?(?:\w+\s+)?sectors?\b"
+                           r"|\bsectors?\b[^.;]*\b(?:across the board|uniformly)\b", re.I)),
+    ("curve", re.compile(r"\b(?:every|all|each)\s+(?:of the\s+)?(?:tenors?|maturities|"
+                         r"points on the curve)\b|\b(?:yields|curve)\b[^.;]*\b(?:across the "
+                         r"board|uniformly)\b|\b(?:across the board|uniformly)\b[^.;]*\byields\b",
+                         re.I)),
+    ("indices", re.compile(r"\b(?:every|all|each)\s+(?:of the\s+)?(?:(?P<g>European|Asian|"
+                           r"Asia-Pacific|US|American|emerging|regional|major|global)\s+)?"
+                           r"(?:equity\s+|stock\s+)?(?:ind(?:ex|ices)|benchmarks|bourses|"
+                           r"stock markets)\b|\b(?:stocks|equities|indices)\b[^.;]*\b(?:across "
+                           r"the board|uniformly)\b", re.I)),
+)
+_SECTION_BLOCK = {"equities": "us_equity", "europe": "europe", "asia": "apac",
+                  "emerging": "emea", "international": None}
+_G10 = {"EUR", "JPY", "GBP", "CHF", "CAD", "AUD", "NZD", "SEK", "NOK"}
+_LOCALLY = re.compile(r"\bthat (?:rose|gained|advanced) locally\b|\bup locally\b", re.I)
+
+
+def _members(group: str, m, section: str, sentence: str, facts: dict, ctx) -> dict:
+    """{name: move} for every member of the group the sentence speaks of."""
+    if group == "currencies":
+        g = (m.group("g") or "").lower()
+        moves = ((facts.get("fx_analysis") or {}).get("strength_vs_usd") or {}).get("d1") or []
+        return {c["currency"]: c["vs_usd"] for c in moves
+                if c.get("vs_usd") is not None
+                and (g != "g10" or c["currency"] in _G10)
+                and (not g.startswith(("emerging", "em")) or c["currency"] not in _G10)}
+    if group == "curve":
+        return {k: v for k, v in ((facts.get("curve") or {}).get("shift") or {}).items()
+                if v is not None}
+    if group == "sectors":
+        return {r["name"]: r["chg"] for r in facts.get("sectors") or []
+                if r.get("chg") is not None and of_session(r, facts)}
+    usd = bool(_IN_DOLLARS.search(sentence))
+    if group == "euro_indices":
+        rows = [r for r in facts.get("usd_returns") or []
+                if any(i.get("key") == "eurusd" for i in r.get("inputs") or [])]
+        if _LOCALLY.search(sentence):
+            rows = [r for r in rows if (r.get("chg_local") or 0) > 0]
+        return {r["name"]: r["chg_usd" if usd else "chg_local"] for r in rows
+                if r.get("chg_usd" if usd else "chg_local") is not None}
+    g = (m.group("g") or "").lower() if m.groupdict().get("g") else ""
+    block = {"european": "europe", "asian": "apac", "asia-pacific": "apac", "us": "us_equity",
+             "american": "us_equity", "emerging": "emea"}.get(g)
+    if block is None and g not in ("regional", "major", "global"):
+        block = _SECTION_BLOCK.get(section)
+    if block is None and g not in ("major", "global"):
+        return {}
+    rows = [r for b in ([block] if block else EQUITY_BLOCKS) for r in facts.get(b) or []
+            if r.get("chg") is not None and of_session(r, facts)]
+    if usd:
+        return {r["name"]: ctx["usd"][r["key"]]["chg_usd"] for r in rows
+                if r["key"] in ctx["usd"] and ctx["usd"][r["key"]].get("chg_usd") is not None}
+    return {r["name"]: r["chg"] for r in rows}
+
+
+def universals(section, sentence, facts, ctx) -> list[Failure]:
+    if not _ALL.search(sentence):
+        return []
+    # The direction claimed, read from the clause that holds the universal,
+    # without the condition that picks the members ("that rose locally").
+    m = _ALL.search(sentence)
+    start = max(sentence.rfind(";", 0, m.start()), sentence.rfind(":", 0, m.start())) + 1
+    stop = min([i for i in (sentence.find(";", m.end()), sentence.find(":", m.end()))
+                if i > 0] or [len(sentence)])
+    clause = _LOCALLY.sub(" ", sentence[start:stop])
+    up, down = bool(_UP_WORDS.search(clause)), bool(_DOWN_WORDS.search(clause))
+    if up == down:                      # no direction, or both: nothing to hold it to
+        return []
+    out = []
+    for group, rx in _UNIVERSAL_GROUPS:
+        m = rx.search(sentence)
+        if not m:
+            continue
+        members = _members(group, m, section, sentence, facts, ctx)
+        if len(members) < 2:
+            break
+        wrong = {k: v for k, v in members.items() if (v <= 0 if up else v >= 0)}
+        if wrong:
+            out.append(Failure(
+                CLAIMS, "universal",
+                f"The note says every member of the group {'rose' if up else 'fell'}; "
+                f"{len(wrong)} of {len(members)} did not: "
+                + ", ".join(f"{k} {v:+.2f}" for k, v in list(wrong.items())[:6]) + ".",
+                section, sentence,
+                expected="; ".join(f"{k} {v:+.2f}" for k, v in wrong.items()),
+                found=m.group(0)))
+        break
+    return out
+
+
+# --------------------------------------------------------------- the curve
+_PARALLEL = re.compile(r"\bparallel\b", re.I)
+
+
+def curve_shape(section, sentence, facts, ctx) -> list[Failure]:
+    """"Parallel" only when every tenor moved the same way by about as much
+    (analytics.move_type). On 3 December 2026 a shift of 0, +1, +1 and 0bp
+    went out as "a parallel shift"."""
+    # "not the parallel rally you'd expect" says it was not parallel.
+    if re.search(r"\b(?:not|rather than|instead of)\s+(?:a |an |the )?parallel\b",
+                 sentence, re.I):
+        return []
+    if not _PARALLEL.search(sentence) or not re.search(
+            r"\b(?:curve|yields?|Treasur\w*|shift)\b", sentence, re.I):
+        return []
+    from andra.analytics import move_type
+    shift = (facts.get("curve") or {}).get("shift") or {}
+    v = [x for x in shift.values() if x is not None]
+    if len(v) < 2 or move_type(v).startswith("parallel"):
+        return []
+    return [Failure(CLAIMS, "curve_shape",
+                    "The note calls the curve's move parallel; the tenors did not all "
+                    "move the same way by about as much.", section, sentence,
+                    expected="shift " + ", ".join(f"{k} {x:+.1f}bp" for k, x in shift.items()),
+                    found=_PARALLEL.search(sentence).group(0))]
+
+
+# ----------------------------------------------------------------- breadth
+_NARROW = re.compile(
+    r"\bnarrow(?!ed|ing|er|est)\b(?!\s+(?:spread|range|gap|margin|band|miss|beat))"
+    r"|\bconcentrated (?:in|among) (?:a (?:few|handful)|mega-?caps?|large-?caps?|the (?:biggest|"
+    r"largest))|\bmega-?caps?[- ]led\b|\bled by (?:a (?:few|handful)|mega-?caps?|"
+    r"large caps?)\b|\bmega-?cap names doing the heavy lifting\b", re.I)
+# "Narrow" is about breadth only next to what it qualifies.
+_BREADTH_CONTEXT = re.compile(r"\b(?:advance|gains?|rally|leadership|breadth|market|"
+                              r"participation|move|tape|stocks|equities)\b", re.I)
+
+
+def breadth(section, sentence, facts, ctx) -> list[Failure]:
+    """"Narrow", "concentrated", "mega-cap-led" fail when the equal-weight
+    S&P 500 did better than the cap-weighted index (on the session, or over
+    the month when the sentence speaks of it)."""
+    m = _NARROW.search(sentence)
+    if not m or not _BREADTH_CONTEXT.search(sentence):
+        return []
+    rows = rows_by_key(facts)
+    rsp, spx = rows.get("rsp"), rows.get("spx")
+    if not rsp or not spx:
+        return []
+    field = "m1" if re.search(r"\bmonth\b", sentence, re.I) else "chg"
+    a, b = rsp.get(field), spx.get(field)
+    if a is None or b is None or a <= b:
+        return []
+    return [Failure(CLAIMS, "breadth",
+                    f"The note calls the move narrow or mega-cap-led; the equal-weight "
+                    f"S&P 500 did better than the index ({field}).", section, sentence,
+                    expected=f"S&P 500 equal weight {a:+.2f}% vs S&P 500 {b:+.2f}%",
+                    found=m.group(0), series="spx")]
+
+
+# ---------------------------------------------------------- factor spreads
+_FAVOR = re.compile(r"\bin (?P<a>[\w-]+?)(?:'s|s'|') favou?r\b|\bin favou?r of (?P<b>[\w-]+)",
+                    re.I)
+
+
+def factor_favor(section, sentence, facts, ctx) -> list[Failure]:
+    """"In growth's favor" against the spread's sign and the order of its
+    name: "Russell 1000 Value minus Growth" above zero favours value."""
+    out = []
+    for m in _FAVOR.finditer(sentence):
+        who = (m.group("a") or m.group("b")).lower()
+        for sp in facts.get("factor_spreads") or []:
+            parts = re.split(r"\s+minus\s+", sp.get("name") or "", flags=re.I)
+            if len(parts) != 2:
+                continue
+            side = next((i for i, p in enumerate(parts) if who in p.lower()), None)
+            if side is None:
+                continue
+            # The figure the phrase is about: the nearest one before it.
+            figs = sorted(figures(sentence), key=lambda x: (x[0] > m.start(),
+                                                            abs(m.start() - x[0])))
+            field = next((f for _, x in figs for f in ("chg", "m1", "ytd")
+                          if sp.get(f) is not None and abs(abs(x) - abs(sp[f])) < 0.011),
+                         "m1" if re.search(r"\bmonth\b", sentence, re.I) else "chg")
+            v = sp.get(field)
+            if v is None or v == 0:
+                break
+            favoured = parts[0] if v > 0 else parts[1]
+            if (side == 0) != (v > 0):
+                out.append(Failure(
+                    CLAIMS, "factor_favor",
+                    f"The note puts the {sp['name']} spread in {who}'s favour; at "
+                    f"{v:+.2f} ({field}) it favours {favoured.split()[-1].lower()}.",
+                    section, sentence, expected=f"{sp['name']} {field} = {v:+.2f}",
+                    found=m.group(0)))
+            break
+    return out
+
+
+# ------------------------------------------------------------ policy moves
+_BANKS = {
+    r"\bFed\b|Federal Reserve|\bFOMC\b": "Fed funds", r"\bECB\b": "ECB",
+    r"\bBoJ\b|Bank of Japan": "Bank of Japan", r"\bBoE\b|Bank of England": "Bank of England",
+    r"\bSNB\b|Swiss National Bank": "SNB", r"\bBoC\b|Bank of Canada": "Bank of Canada",
+    r"\bRBA\b|Reserve Bank of Australia": "RBA", r"\bRBNZ\b": "RBNZ", r"\bPBoC\b": "PBoC",
+    r"\bBanxico\b": "Banxico", r"\bSelic\b|\bBCB\b|Brazil's central bank": "Selic",
+    r"\bRBI\b": "RBI", r"\bBoK\b|Bank of Korea": "Bank of Korea", r"\bSARB\b": "SARB",
+    r"\bCBRT\b|Turkey's central bank": "CBRT",
+}
+_BANK_RE = re.compile("|".join(f"(?P<b{n}>{p})" for n, p in enumerate(_BANKS)))
+_BANK_NAME = list(_BANKS.values())
+_POLICY = re.compile(r"\b(?P<down>cut(?:s|ting)?|eas(?:ed|ing)|lowered|reduc(?:ed|tions?))\b"
+                     r"|\b(?P<up>hik(?:ed|es|ing)|rais(?:ed|ing)|tighten(?:ed|ing)|"
+                     r"rate increases?)\b", re.I)
+
+
+def policy_moves(section, sentence, facts, ctx) -> list[Failure]:
+    """"Cut", "eased" against "hiked", "tightened": the sign of the bank's
+    move over the window the sentence names (three months: m3_bp; this year:
+    ytd_bp; otherwise its last move)."""
+    banks = list(_BANK_RE.finditer(sentence))
+    if not banks or not re.search(r"\b(?:bp|basis points?|rates?|policy|cuts?|hikes?)\b",
+                                  sentence, re.I):
+        return []
+    field = ("m3_bp" if re.search(r"three months|3 months|three-month|trailing|past quarter",
+                                  sentence, re.I)
+             else "ytd_bp" if re.search(r"this year|year to date|\bytd\b", sentence, re.I)
+             else "last_move_bp")
+    out = []
+    for p in _POLICY.finditer(sentence):
+        before = [b for b in banks if b.start() < p.start()]
+        if not before:
+            continue
+        label = _BANK_NAME[int(before[-1].lastgroup[1:])]
+        row = next((c for c in facts.get("central_banks") or []
+                    if (c.get("name") or "").startswith(label)), None)
+        v = (row or {}).get(field)
+        if v is None:
+            continue
+        said_down = bool(p.group("down"))
+        if (said_down and v < 0) or (not said_down and v > 0):
+            continue
+        out.append(Failure(
+            CLAIMS, "policy_move",
+            f"The note says the {label} {'cut' if said_down else 'raised'} rates; its "
+            f"{field} is {v:+.0f}bp.", section, sentence,
+            expected=f"{row['name']}: {field} = {v:+.0f}bp", found=p.group(0)))
+        break
+    return out
+
+
+# ------------------------------------------------------------------ events
+# An event the note mentions must be in the pack: its calendar, or a row.
+# "Treasury auction and supply digestion" went out on 3 December 2026 with
+# no auction in the calendar.
+_EVENT = re.compile(r"\b(?P<e>auctions?|testimony|speech(?:es)?|speaks|spoke|"
+                    r"(?:FOMC |Fed |meeting )?minutes|earnings|OPEC\+?|summit|election|"
+                    r"tariffs?|sanctions|ceasefire|strikes?|IPO)\b", re.I)
+
+
+def events(section, sentence, facts, ctx) -> list[Failure]:
+    out = []
+    listed = " ".join((e.get("event") or "") for e in facts.get("calendar") or []).lower()
+    # Company results are listed by the company's name.
+    companies = {re.split(r"[ ,.]", e.get("event") or "")[0].lower()
+                 for e in facts.get("calendar") or []} - {"", "speech"}
+    for m in _EVENT.finditer(sentence):
+        word = m.group("e").lower().rstrip("s").split()[-1]
+        if word and word[:5] in listed:
+            continue
+        # "No auction detail is in today's pack" says the event is not there.
+        if re.search(r"\b(?:no|not|without|nor)\b[^.;:]*$", sentence[:m.start()], re.I):
+            continue
+        if word.startswith(("earning", "ipo")) and any(
+                len(c) > 1 and re.search(rf"\b{re.escape(c)}", sentence, re.I) for c in companies):
+            continue
+        out.append(Failure(
+            CLAIMS, "event",
+            f"The note mentions {m.group(0)!r}, which is in neither the fact pack nor its "
+            f"calendar.", section, sentence,
+            expected="an event from the calendar, or none",
+            found=m.group(0)))
+        break
+    return out
 
 
 # ------------------------------------------------------- moving averages
@@ -1391,8 +1726,12 @@ def every_measure(section, sentence, facts, ctx) -> list[Failure]:
 
 
 # ------------------------------------------------- a level that was the prior
-_FROM = re.compile(r"\b(?:from|was|were|previous|prior|before|yesterday|had been)\b[^.;]{0,25}$",
-                   re.I)
+_FROM = re.compile(r"\b(?:from|was|were|previous|prior|before|yesterday|had been|"
+                   r"against|versus|vs)\b[^.;]{0,25}$", re.I)
+# Said after the figure: "closed at 7258.07 against 7257.08 the prior
+# session" (the LinkedIn caption of 9 December 2026).
+_FROM_AFTER = re.compile(r"^\S+\s+(?:(?:in|on|at) )?(?:the |its )?(?:prior|previous|"
+                         r"day before|session before)\b", re.I)
 
 
 def prior_level(section, sentence, facts, ctx) -> list[Failure]:
@@ -1412,13 +1751,90 @@ def prior_level(section, sentence, facts, ctx) -> list[Failure]:
         dec = len(text.split()[0].rstrip("%,").split(".")[1]) if "." in text.split()[0] else 0
         if dec == 0 or round(prev, dec) == round(last, dec):
             continue
-        if round(v, dec) != round(prev, dec) or _FROM.search(sentence[:pos]):
+        if (round(v, dec) != round(prev, dec) or _FROM.search(sentence[:pos])
+                or _FROM_AFTER.search(sentence[pos:])):
             continue
         out.append(Failure(
             CLAIMS, "prior_level",
             f"The note quotes {r.get('name', subj[2])} at {v:g}, its prior close; its "
             f"last is {round(last, dec):g}.", section, sentence,
             expected=f"last {round(last, dec):g}", found=f"{v:g}", series=subj[2]))
+    return out
+
+
+# ----------------------------------------------------------- positioning
+# The pack has no position or flow data. The 7 December 2026 note gave the
+# unwinding of crowded trades as the day's explanation ("We read this as
+# position unwind in crowded trades"); it may be one possible explanation,
+# said as such, and testing it would take position or flow data.
+_POSITIONING = re.compile(
+    r"\bcrowded\b|\bpositioning\b|\bposition (?:reduction|squaring|unwind\w*|cutting)\b|"
+    r"\bunwind\w*\b[^.;]{0,40}?\b(?:positions?|trades?|longs?|shorts?|carry|leverage|bets?)\b|"
+    r"\b(?:positions?|trades?|longs?|shorts?|carry|leverage|bets?)\b[^.;]{0,20}?\bunwind\w*|"
+    r"\bde-?risking\b|\bshort[- ]covering\b|\bcapitulat\w+|"
+    r"\bforced (?:selling|liquidation)\b|\bdeleverag\w+|\b(?:fund|investor|ETF) "
+    r"(?:in|out)?flows?\b", re.I)
+_POSSIBLE = re.compile(
+    r"\b(?:one|a|another) (?:possible|plausible) (?:explanation|reading|cause)\b|"
+    r"\bcould (?:reflect|be|point|mean|signal)\b|\bmay (?:reflect|be|point|mean|signal)\b|"
+    r"\bmight\b|\bpossibly\b|\bperhaps\b|\bwithout (?:position|positioning|flow) data\b|"
+    r"\bwould (?:need|take|require) (?:position|positioning|flow)", re.I)
+
+
+def positioning(section, sentence, facts, ctx) -> list[Failure]:
+    m = _POSITIONING.search(sentence)
+    if not m or _POSSIBLE.search(sentence) or re.search(
+            r"\bno (?:sign|evidence) of\b|\bnot (?:a |an )?(?:sign|case) of\b", sentence, re.I):
+        return []
+    return [Failure(
+        CLAIMS, "positioning",
+        "The sentence explains the move by positioning or flows, which the fact pack "
+        "has no data on: say it is one possible explanation, and that testing it "
+        "would take position or flow data.", section, sentence,
+        expected='"one possible explanation", "could reflect"', found=m.group(0))]
+
+
+# ---------------------------------------------------- usual relationships
+_USUAL = re.compile(
+    r"\b(?:usual|normal|typical|customary|standard|historical|traditional|familiar)\b"
+    r"[^.;]{0,40}?\b(?:relationship|pairing|correlation|beta|link|pattern|script|"
+    r"inverse|co-?movement)\b|\bdecoupl\w+|\bbr(?:eak|oke|eaking|eaks) (?:from|with)\b",
+    re.I)
+_ASSET_PAIR = ((re.compile(r"\bbitcoin\b|\bBTC\b|\bcrypto\w*|\bdigital assets?\b", re.I),
+                "Bitcoin vs S&P 500"),
+               (re.compile(r"\bgold\b", re.I), "Gold vs Dollar index"))
+USUAL_MIN = 0.3
+
+
+def usual_relationship(section, sentence, facts, ctx) -> list[Failure]:
+    """A "usual" relationship, or a break from one, needs the correlation in
+    the pack (cross_asset_correlation_60d), of a size that makes it usual
+    and of the sign the sentence gives it."""
+    m = _USUAL.search(sentence)
+    if not m:
+        return []
+    corr = facts.get("cross_asset_correlation_60d") or {}
+    out = []
+    for rx, name in _ASSET_PAIR:
+        if not rx.search(sentence):
+            continue
+        c = corr.get(name)
+        why = None
+        if c is None:
+            why = "the fact pack has no correlation for it"
+        elif abs(c) < USUAL_MIN:
+            why = f"its 60-session correlation is {c:+.2f}: there is no usual relationship"
+        elif re.search(r"\binverse\b|\bnegative\b", sentence, re.I) and c > 0:
+            why = f"its 60-session correlation is {c:+.2f}, not inverse"
+        elif re.search(r"\bpositive\b", sentence, re.I) and c < 0:
+            why = f"its 60-session correlation is {c:+.2f}, not positive"
+        if why:
+            out.append(Failure(
+                CLAIMS, "usual_relationship",
+                f"The sentence calls a relationship of {name.split(' vs ')[0].lower()} usual, "
+                f"or broken: {why}.", section, sentence,
+                expected=f"cross_asset_correlation_60d[{name!r}] of at least {USUAL_MIN}",
+                found=m.group(0)))
     return out
 
 
@@ -1483,7 +1899,9 @@ SENTENCE_CHECKS = (fx_direction, direction, streaks, rankings, membership,
                    dollar_terms, correlations, spreads, closed_markets, calendar,
                    weekday_dates, ahead_of, suspect, moving_averages, geography,
                    constituents, gains_into_losses, no_history, credit_spreads,
-                   every_measure, prior_level, state_change, interpretation)
+                   every_measure, prior_level, state_change, interpretation, universals,
+                   curve_shape, breadth, factor_favor, policy_moves, events,
+                   positioning, usual_relationship)
 
 
 def context(facts: dict) -> dict:

@@ -12,11 +12,11 @@ Until 2 December 2026 the second source was Stooq's daily CSV. Stooq now
 answers with a browser check instead of the file, and the cross-check read
 nothing.
 
-Crude is also read a second time by the symbol of the delivery month the
-continuous series is quoted on (BZG27.NYM for BZ=F): the row carries it as
-contract, contract_last and contract_prev. A close more than 0.5% from that
-contract's, or a session change more than 0.5 points from it, holds the
-note; so does a crude row with no contract to compare with.
+WTI and Brent are quoted on the exchange's reference contract
+(andra/futures.py) and checked against the exchange's own settlement of that
+contract (andra/settlements.py), a source independent of the vendor: more
+than 0.5% apart on the close, or 0.3 points on the change, holds the note;
+so does a settlement that cannot be read.
 
 And three checks that need no second source: WTI against Brent, the long
 Treasury ETFs against the 10-year yield, and each change against its own
@@ -34,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 
 from andra.analytics import FOUR_DECIMALS, _META
+from andra.settlements import CHANGE_TOL, LEVEL_TOL
 
 from .common import CROSS_SOURCE, Failure, row_date, rows_by_key
 
@@ -50,10 +51,9 @@ PROXY = {"spx": ("SPY", 0.75), "ndx": ("QQQ", 0.75), "dji": ("DIA", 0.75),
          "wti": ("USO", 5.0), "brent": ("BNO", 5.0), "gold": ("GLD", 3.0)}
 
 CRUDE_GAP = 3.0        # points between the WTI and Brent session changes
-# The continuous future against its reference contract: percent between the
-# two closes, and points between the two session changes.
+# WTI and Brent against the exchange's settlement of the same contract:
+# percent between the two closes, points between the two session changes.
 CONTRACT_KEYS = ("wti", "brent")
-CONTRACT_TOL = 0.5
 YIELD_MOVE, ETF_MOVE = 3.0, 0.25    # bp on the 10-year, % on TLT and IEF
 
 
@@ -125,39 +125,47 @@ def compare(facts: dict, second: dict[str, pd.Series]) -> tuple[list[Failure], d
     return out, detail
 
 
-def reference_contract(facts: dict) -> tuple[list[Failure], dict]:
-    """WTI and Brent against the delivery month they are quoted on."""
+def settlement(facts: dict, settled: dict | None) -> tuple[list[Failure], dict]:
+    """WTI and Brent against the exchange's own settlement of the same
+    contract (andra/settlements.py): more than LEVEL_TOL percent apart on the
+    close, or CHANGE_TOL points on the session change, and the series is
+    suspect. A settlement that could not be read holds the note as well:
+    crude is not published unchecked."""
     rows, calc, out, detail = rows_by_key(facts), facts.get("calc") or {}, [], {}
     for key in CONTRACT_KEYS:
         r = rows.get(key)
         if r is None or r.get("chg") is None or row_date(r) != facts["date"]:
             continue
         exact = (calc.get(r["block"]) or {}).get(key) or r
-        where = f"{r['block']}[{key}]"
-        if not r.get("contract") or not exact.get("contract_prev"):
-            detail[key] = {"status": "suspect", "contract": None}
+        where, code = f"{r['block']}[{key}]", r.get("contract")
+        got = (settled or {}).get(code) if code else None
+        if got is None:
+            why = ("no reference contract" if not code else
+                   "the exchange's settlements could not be read" if not settled else
+                   f"the exchange has no settlement for {code}")
+            detail[key] = {"status": "suspect", "contract": code, "reason": why}
             out.append(Failure(
-                CROSS_SOURCE, "reference_contract",
-                f"{r['name']}: the reference contract could not be read, so the "
-                f"close has nothing to be checked against.", section=where,
-                expected="the delivery month's own close", found="no contract",
-                series=key, severity="suspect"))
+                CROSS_SOURCE, "settlement",
+                f"{r['name']}: {why}, so the close has not been checked against "
+                f"a second source.", section=where,
+                expected="the exchange's settlement of the reference contract",
+                found=why, series=key, severity="suspect"))
             continue
-        last, c_last, c_prev = exact["last"], exact["contract_last"], exact["contract_prev"]
-        level = abs(last / c_last - 1) * 100
-        c_chg = (c_last / c_prev - 1) * 100
-        move = abs(exact["chg"] - c_chg)
-        bad = level > CONTRACT_TOL or move > CONTRACT_TOL
-        detail[key] = {"status": "suspect" if bad else "passed", "contract": r["contract"],
-                       "last": r["last"], "contract_last": round(c_last, 2),
+        s_chg = (got["settle"] / got["prev"] - 1) * 100
+        level = abs(exact["last"] / got["settle"] - 1) * 100
+        move = abs(exact["chg"] - s_chg)
+        bad = level > LEVEL_TOL or move > CHANGE_TOL
+        detail[key] = {"status": "suspect" if bad else "passed", "contract": code,
+                       "last": r["last"], "settle": got["settle"],
                        "level_gap_pct": round(level, 3), "chg": r["chg"],
-                       "contract_chg": round(c_chg, 2), "chg_gap_points": round(move, 3)}
+                       "settle_chg": round(s_chg, 2), "chg_gap_points": round(move, 3)}
         if bad:
             out.append(Failure(
-                CROSS_SOURCE, "reference_contract",
-                f"{r['name']} and its reference contract {r['contract']} are more "
-                f"than {CONTRACT_TOL}% apart.", section=where,
-                expected=f"{r['contract']}: {c_last:.2f}, change {c_chg:+.2f}%",
+                CROSS_SOURCE, "settlement",
+                f"{r['name']} ({code}) is {level:.2f}% from the exchange's settlement "
+                f"and its change {move:.2f} points from it (limits {LEVEL_TOL}% "
+                f"and {CHANGE_TOL} points).", section=where,
+                expected=f"settlement {got['settle']:.2f}, change {s_chg:+.2f}%",
                 found=f"{r['last']}, change {r['chg']:+.2f}%",
                 series=key, severity="suspect"))
     return out, detail
@@ -228,13 +236,15 @@ def coherence(facts: dict) -> list[Failure]:
     return out
 
 
-def verify(facts: dict, second: dict[str, pd.Series] | None) -> tuple[list[Failure], dict]:
+def verify(facts: dict, second: dict[str, pd.Series] | None,
+           settled: dict | None = None) -> tuple[list[Failure], dict]:
     """`second` is None when the second source was not asked for (demo and
-    replay runs): only the coherence checks run."""
+    replay runs): only the coherence checks run. `settled` is the exchange's
+    settlements for crude, None when they could not be read."""
     failures, detail = (compare(facts, second) if second is not None else ([], {}))
     if second is not None:
-        more, contracts = reference_contract(facts)
+        more, found_ = settlement(facts, settled)
         failures += more
-        for key, found in contracts.items():
-            detail.setdefault(key, {})["reference_contract"] = found
+        for key, found in found_.items():
+            detail.setdefault(key, {})["settlement"] = found
     return failures + coherence(facts), detail

@@ -51,18 +51,18 @@ def test_currency_move_is_inverted_for_usd_base_pairs(facts):
 
 def test_policy_differential_is_to_the_top_of_the_fed_range(facts):
     fed = facts["us_rates"]["fed"]
-    assert (fed["rate"], fed["rate_lower"], fed["source"]) == (4.0, 3.75, "FRED")
+    assert (fed["rate"], fed["rate_lower"]) == (4.0, 3.75)
     # The demo series cut 25bp 40 sessions ago; FRED decisions are read from it.
     assert fed["last_change_bp"] == -25
     gbp, eur = pair(facts, "gbpusd")["policy"], pair(facts, "eurusd")["policy"]
-    assert gbp["vs_fed_bp"] == -25 and eur["source"] == "FRED" and eur["vs_fed_bp"] == -200
+    assert gbp["vs_fed_bp"] == -25 and eur["vs_fed_bp"] == -200
 
 
-def test_every_rate_carries_its_source_series_and_date(facts):
+def test_every_rate_carries_its_date_and_no_vendor(facts):
+    # The vendor and its series code are not published (4 December 2026).
     jpy = pair(facts, "usdjpy")["policy"]
-    assert jpy["source"].startswith("BIS") and jpy["series"] == "JP"
+    assert "source" not in jpy and "series" not in jpy
     assert jpy["as_of"] == DAY.isoformat() and jpy["last_change_bp"] == -25
-    assert pair(facts, "eurusd")["policy"]["series"] == "ECBDFR"
     assert facts["banks_without_rate"] == []
 
 
@@ -216,7 +216,7 @@ def test_template_renders_every_section(facts):
     html = _env().get_template("fx.html.j2").render(**ctx)
     for title in ("Key takeaways", "The dollar", "G10 majors", "Emerging markets",
                   "Rate differentials and central banks", "Levels that matter",
-                  "Methodology", "Disclaimer", "BIS central bank policy rates"):
+                  "Methodology", "Disclaimer", "each central bank's own"):
         assert title in html
     assert html.count("<tr>") >= 15 + 14 + 15
 

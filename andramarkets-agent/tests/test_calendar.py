@@ -83,7 +83,7 @@ def test_an_event_on_the_official_schedule_is_verified(served):
         [_event("Unemployment rate, Oct 2026", "Euro area", "5:00 am"),
          _event("Job openings (JOLTS), Oct 2026", time="10:00 am")], SESSION, NEXT)
     assert not removed and counts == {"events": 2, "verified": 2, "corrected": 0,
-                                      "removed": 0, "unchecked": 0}
+                                      "removed": 0, "unchecked": 0, "time_rule": 0}
     # Eurostat's 11:00 is Luxembourg's clock: 10:00 UTC in winter.
     assert kept[0]["verified"] is True and kept[0]["time_utc"] == "2026-12-02T10:00:00Z"
     assert kept[0]["official_source"] == oc.SOURCES["Eurostat"]

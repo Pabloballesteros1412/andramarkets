@@ -197,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1 · Data
+    settled = None
     if replay and args.replay_data == "archive":
         mf = replay_mod.archived_frame(replay["facts"])
         log.info("Replay: market data rebuilt from the archived fact pack.")
@@ -205,8 +206,18 @@ def main(argv: list[str] | None = None) -> int:
         mf = synthetic_frame(date)
         log.info("Demo mode: synthetic data, no external calls.")
     else:
+        # Brent and WTI go out on the session's settlement: once the rest
+        # has been read, wait until ICE has published it, then read crude
+        # again (andra/settlements.py, data.load).
+        def settle():
+            nonlocal settled
+            from andra import settlements
+            t_s = time.monotonic()
+            settled = settlements.wait(date)
+            log.info("Exchange settlements: %s in %.1f s.",
+                     "read" if settled else "NOT READ", time.monotonic() - t_s)
         from andra.data import load
-        mf = load(date)
+        mf = load(date, settle=None if replay else settle)
         if replay and args.replay_data == "history":
             mf = replay_mod.pin_to_archive(mf, replay["facts"])
         elif not replay:
@@ -279,7 +290,8 @@ def main(argv: list[str] | None = None) -> int:
         from verifiers.crosscheck import fetch_second_source
         second = fetch_second_source(date)
         log.info("Second source: %d of the key series read.", len(second))
-    checked = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc))
+    checked = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc),
+                                     settled)
     v_seconds = time.monotonic() - v0
     log.info("Fact verification: %s (%d finding(s)).", checked["status"],
              len(checked["failures"]))
@@ -395,7 +407,8 @@ def main(argv: list[str] | None = None) -> int:
     # analysis (one moving average per instrument across both). Anything
     # still failing on a key series, or any claim left, holds the note.
     v0 = time.monotonic()
-    again = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc))
+    again = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc),
+                                   settled)
     checked = {**again, "seconds": checked["seconds"] + again["seconds"]}
     v_seconds += time.monotonic() - v0
     stop = verifiers.blocking(checked["failures"])

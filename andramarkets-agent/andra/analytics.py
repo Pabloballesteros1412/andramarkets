@@ -8,7 +8,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .data import MATCH_TOL, ROLL_TOL, MarketFrame
+from .data import MarketFrame
+from .futures import month_name
+from .settlements import CHANGE_TOL, LEVEL_TOL
 from .universe import BLOCKS, all_instruments, fx_only_keys
 
 # (key, field, sign). Sign is +1 when a rise means risk appetite.
@@ -327,6 +329,34 @@ def spx_correlation_window(mf: MarketFrame, n: int = CORR_SESSIONS) -> dict:
     return out
 
 
+# The relationships a note may call "usual": each over the anchor's last 60
+# sessions, as spx_correlation_60d. The 7 December 2026 note said bitcoin
+# broke "its usual positive beta to risk" and gold "its usual inverse
+# relationship" with the dollar with no such figure in the pack.
+CROSS_ASSET = (("btc", "spx", "Bitcoin vs S&P 500"), ("gold", "dxy", "Gold vs Dollar index"))
+
+
+def cross_asset_correlation(mf: MarketFrame, n: int = CORR_SESSIONS,
+                            exact: bool = False) -> tuple[dict, dict]:
+    """{name: correlation} and {name: the anchor and the pairs used}, each
+    over the anchor's last n sessions on the days both traded."""
+    values, window = {}, {}
+    for key, anchor, name in CROSS_ASSET:
+        if key not in mf.px.columns or anchor not in mf.px.columns:
+            continue
+        days = mf.closes(anchor).pct_change().dropna().index[-n:]
+        both = pd.DataFrame({k: mf.closes(k).pct_change().reindex(days)
+                             for k in (anchor, key)}, index=days).dropna()
+        c = both[anchor].corr(both[key]) if len(both) >= 20 else float("nan")
+        if pd.notna(c):
+            values[name] = _rounder(exact)(float(c), 2)
+            window[name] = {"anchor": anchor, "lookback_sessions": n,
+                            "first_obs": both.index[0].date().isoformat(),
+                            "last_obs": both.index[-1].date().isoformat(),
+                            "effective_pairs": len(both)}
+    return values, window
+
+
 def sovereign_spreads(mf: MarketFrame, exact: bool = False) -> list[dict]:
     """The 10-year Treasury over each other 10-year sovereign, in basis
     points, and its change on the day. The change only when both yields
@@ -603,21 +633,30 @@ def methodology(mf: MarketFrame | None = None) -> dict:
         "range_52w": {"window_sessions": 252, "includes_session_close": True,
                       "close_used": "daily closes, not intraday highs or lows"},
         "futures": {
-            "series": "front-month continuous contract (CL=F for WTI, BZ=F for Brent)",
-            "reference_contract": "the delivery month whose own close is nearest to "
-                                  "the continuous close; each row carries it as "
-                                  "contract, with contract_last and contract_prev",
-            "roll": "when the continuous series has moved to a new delivery month, "
-                    "the session change is measured on that contract's own prior "
-                    f"close (prior closes more than {ROLL_TOL:.1%} apart are two "
-                    f"contracts; a contract matches within {MATCH_TOL:.1%})",
+            "reference_contract": "the delivery month the exchange lists as the "
+                                  "reference, from its own rules: Brent, the month "
+                                  "whose last trading day (the last UK business day of "
+                                  "the second month before delivery) has not passed; "
+                                  "WTI, last trading day three business days before "
+                                  "the 25th of the month before delivery; natural "
+                                  "gas, three business days before the delivery "
+                                  "month; metals, grains and softs, the first month "
+                                  "of the exchange's active cycle whose delivery has "
+                                  "not started. Each row carries it as contract "
+                                  "(exchange code, e.g. BZG27) and contract_month",
+            "close": "the session's settlement of that contract",
+            "previous_close": "the same contract's settlement of the previous "
+                              "session; when the last export published another "
+                              "figure for it, prev_basis says so (revision)",
+            "history": "longer windows (moving averages, 52-week range) use the "
+                       "front-month series, which follows the reference contract",
             "settlement": "a read after the 18:00 New York reopen takes the "
                           "session's settlement, not the next trade date's price",
-            "cross_check": "the continuous close and session change against the "
-                           "reference contract read by its own symbol: more than "
-                           "0.5% (level) or 0.5 points (change) apart holds the "
-                           "note. Both readings come from Yahoo Finance; the fund "
-                           "that tracks each (USO, BNO) is a third control.",
+            "cross_check": f"WTI and Brent against the exchange's own published "
+                           f"settlement of the same contract: more than "
+                           f"{LEVEL_TOL}% (level) or {CHANGE_TOL} points (change) "
+                           f"apart, or a settlement that cannot be read, holds "
+                           f"the note",
         },
         "regional_averages": {
             "formula": "simple unweighted mean of the session change (%) of the "
@@ -645,6 +684,14 @@ def methodology(mf: MarketFrame | None = None) -> dict:
         "usd_returns": "(1 + local change) x (1 + currency change against the "
                        "dollar) - 1, both of the session reported on",
         "factor_spreads": "difference of the two returns, in percentage points",
+        "cross_asset_correlation_60d": "Pearson correlation of daily returns over the "
+                                       "anchor's last 60 sessions (the S&P 500 for "
+                                       "bitcoin, the dollar index for gold), on the days "
+                                       "both traded (cross_asset_correlation_window)",
+        "observation_time": "time is the source's own time of the print, with its zone "
+                            "(time_basis observed); time_basis date_only when the source "
+                            "gives only the session date; retrieved_at is when the "
+                            "agent read it (UTC)",
         "spx_correlation_60d": {
             "formula": "Pearson correlation of daily returns with the S&P 500's",
             "lookback_sessions": f"the last {CORR_SESSIONS} NYSE sessions of the S&P 500",
@@ -696,7 +743,8 @@ def methodology(mf: MarketFrame | None = None) -> dict:
     }
     if mf is not None and "contract" in mf.snap.columns:
         used = mf.snap["contract"].dropna()
-        out["futures"]["contracts_used"] = {k: str(v) for k, v in used.items()}
+        out["futures"]["contracts_used"] = {k: f"{v} ({month_name(v)})"
+                                            for k, v in used.items()}
     return out
 
 
@@ -728,6 +776,11 @@ def fact_pack(mf: MarketFrame) -> dict:
             for c in _ROW_OPTIONAL:
                 if c in r and pd.isna(r[c]):
                     del r[c]
+            if r.get("contract"):
+                r["contract_month"] = month_name(r["contract"])
+            # observed: the source's own time of the print (or the 24-hour
+            # snapshot's); date_only: the source gives the session date only.
+            r["time_basis"] = "observed" if isinstance(r.get("time"), str) else "date_only"
             # True when the print is not from the session reported on. The
             # verifiers then narrow it to "the market held no session" and
             # give the row its market_status and data_status
@@ -759,6 +812,8 @@ def fact_pack(mf: MarketFrame) -> dict:
         "usd_returns": usd_returns(mf, exact=True),
         "spx_correlation_60d": spx_correlation(mf, exact=True),
         "spx_correlation_window": spx_correlation_window(mf),
+        "cross_asset_correlation_60d": cross_asset_correlation(mf, exact=True)[0],
+        "cross_asset_correlation_window": cross_asset_correlation(mf)[1],
         "treasury_curve": blocks["curve"], "breakevens": blocks["breakevens"],
         "global_sovereigns": blocks["sovereigns"],
         "sovereign_spreads": sovereign_spreads(mf, exact=True),

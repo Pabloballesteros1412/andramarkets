@@ -282,6 +282,18 @@ def test_the_run_before_this_one_can_be_stated(dec1):
     assert [f.check for f in claims.verify(bad, facts)] == ["streak"]
 
 
+def test_the_phrase_says_which_way_its_run_went(dec1):
+    # Held the 9 December note: the Russell on +1 after -4, and "higher"
+    # next to the phrase was read as the four-session run's direction.
+    facts = _with_tech(dec1[0], rut={"streak_sessions": 1, "prior_streak_sessions": -4})
+    ok = ("US indices were mixed to flat: the Russell 2000 outperformed with +0.68%, "
+          "a single session higher after a four-session losing streak.")
+    assert claims.verify({"equities": ok}, facts) == []
+    bad = ("US indices were mixed to flat: the Russell 2000 outperformed with +0.68%, "
+           "a single session lower after a four-session winning streak.")
+    assert [f.check for f in claims.verify({"equities": bad}, facts)] == ["streak"]
+
+
 def test_a_broken_run_and_the_shorthand_for_an_index(dec1):
     # Held the 2 December note again: the S&P 500 and the Nasdaq 100 were on
     # -1 after +3, the Russell 2000 on +7.
@@ -473,16 +485,23 @@ def _live_run(monkeypatch, tmp_path, frame, write):
     calendar and the writer replaced. No network, no model, no email."""
     from andra import data
 
-    def load(date):
-        # As data.load leaves it: each crude future with the delivery month
-        # it is quoted on, read by its own symbol.
+    from andra import settlements
+    settled = {}
+
+    def load(date, settle=None):
+        if settle:
+            settle()
+        # As data.load leaves it: each crude future on its reference
+        # contract, and the exchange settling that contract at the same close.
         mf = frame(date)
-        for key, symbol in (("wti", "CLF27.NYM"), ("brent", "BZG27.NYM")):
+        for key, code in (("wti", "CLF27"), ("brent", "BZG27")):
             mf.snap.loc[key, ["contract", "contract_last", "contract_prev"]] = [
-                symbol, mf.snap.at[key, "last"], mf.snap.at[key, "prev"]]
+                code, mf.snap.at[key, "last"], mf.snap.at[key, "prev"]]
+            settled[code] = {"settle": mf.snap.at[key, "last"], "prev": mf.snap.at[key, "prev"]}
         return mf
 
     monkeypatch.setattr(data, "load", load)
+    monkeypatch.setattr(settlements, "wait", lambda date: settled)  # filled by load
     from andra import history, raw, snapshot_time
     monkeypatch.setattr(snapshot_time, "fix", lambda mf, before: {})
     monkeypatch.setattr(raw, "RAW", tmp_path / "raw")
@@ -719,6 +738,21 @@ def test_14_every_measure_with_a_split_barometer(said4):
 def test_14_gilt_quoted_at_its_prior_close(said4):
     f = _one(said4, "prior_level", "gilt10")
     assert "5.22" in f.message
+
+
+@pytest.mark.parametrize("sentence, held", [
+    # the LinkedIn caption of the 9 December 2026 check run
+    ("Equity headlines barely moved, the S&P 500 closed at 7258.07 against 7257.08 "
+     "the prior session.", False),
+    ("The S&P 500 closed at 7258.07, versus 7257.08 on Tuesday.", False),
+    ("The S&P 500 closed at 7257.08.", True),
+])
+def test_a_prior_close_said_as_such(sentence, held):
+    facts = {"us_equity": [{"key": "spx", "name": "S&P 500", "last": 7258.07,
+                            "prev": 7257.08, "chg": 0.01, "as_of": "2026-12-09"}],
+             "date": "2026-12-09"}
+    got = [f for f in claims.verify({"linkedin": sentence}, facts) if f.check == "prior_level"]
+    assert bool(got) is held
 
 
 _TECH = {"technicals": [{"key": "spx", "name": "S&P 500", "last": 7297.07,

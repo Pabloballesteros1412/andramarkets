@@ -35,17 +35,18 @@ def accepted_series() -> set[str]:
 
 
 def verify_facts(facts: dict, second: dict | None = None,
-                 now: dt.datetime | None = None) -> dict:
+                 now: dt.datetime | None = None, settled: dict | None = None) -> dict:
     """A, B and C on the fact pack. Adds to the pack: series_status and
     each row's market_status and data_status (freshness.stamp_status), and
     suspect = true on every row the cross-check could not stand behind (unless
     the series was accepted). `second` is the second source's closes by key,
-    {} when it could not be read, None when it was not asked for."""
+    {} when it could not be read, None when it was not asked for; `settled`
+    the exchange's settlements for crude (andra/settlements.py)."""
     t0 = time.monotonic()
     accepted = accepted_series()
     freshness.stamp_status(facts, now)
     a = freshness.verify(facts, now)
-    b, detail = crosscheck.verify(facts, second)
+    b, detail = crosscheck.verify(facts, second, settled)
     c = consistency.verify(facts)
     b = [f for f in b if f.series not in accepted]
     flagged = {f.series for f in b if f.series}

@@ -347,14 +347,33 @@ the fields below.
   moving averages (window, closes used, session's close included), the
   futures contract and roll rule, the regional averages (simple mean, with
   constituents), the spreads (100 x (UST - local)) and the status values.
-- **Crude.** WTI and Brent are read twice: the continuous series, and the
-  delivery month it is quoted on by its own symbol (`contract`,
-  `contract_last`, `contract_prev` on the row). More than 0.5% between the
-  two closes, or 0.5 points between the two session changes, marks the series
-  suspect and holds the note; so does a crude row with no contract to compare
-  with. Both readings come from Yahoo Finance, so this catches a roll or a
-  bad bar, not Yahoo being wrong on both symbols; the ETF (USO, BNO) stays as
-  a third control.
+- **Futures.** Every future is quoted on the exchange's reference contract,
+  worked out from the exchange's own rules (`andra/futures.py`): Brent, the
+  month whose last trading day (last UK business day of the second month
+  before delivery) has not passed; WTI, three business days before the 25th
+  of the month before delivery; natural gas, three business days before
+  delivery; metals, grains and softs, the first month of the active cycle
+  whose delivery has not started. The row carries `contract` (exchange code,
+  e.g. `BZG27`) and `contract_month`. The previous close is the same
+  contract's settlement of the previous session. On 1, 2 and 3 December 2026
+  Brent went out on the March contract.
+- **Crude cross-check.** WTI and Brent against the exchange's own settlement
+  of the same contract, read from ICE's public product pages (ICE Brent and
+  ICE WTI, which settles on the NYMEX price; `andra/settlements.py`). No key
+  is needed. ICE adds the session's settlement some hours after the close
+  (on 9 December 2026 between 18:22 and 19:02 New York; until then the
+  vendor's Brent close is the last trade, 90.11 against a settlement of
+  89.70), so a live run reads the market data at the usual time, then asks
+  ICE every 10 minutes until both reference contracts have settled, or until
+  20:00 New York at the latest, and reads Brent and WTI again. Only crude
+  waits: by 19:25 New York the vendor already has Tokyo and Seoul on the
+  next session. The note therefore goes out around 19:00 to 19:30 New York.
+  More than 0.5% on the close
+  or 0.3 points on the change holds the note and sends the alert email; so
+  does a settlement that cannot be read. The fund (USO, BNO) stays as a third
+  control.
+- **No vendors.** Nothing published or sent names a data vendor, a vendor's
+  series code or a vendor ticker (`tests/test_no_vendors.py`).
 - **Extremes.** An instrument is in `extremes` only when its close of the
   session equals its 52-week high or low (`last == high52`, unrounded, both
   on the row). `technicals` quotes the same close as the row.
@@ -369,6 +388,24 @@ the fields below.
   rotation or a change of regime as the desk's reading ("we read this as",
   "in our reading", "we see"). A sentence that states one as fact is sent
   back with the other claim failures; if it is still there after the two
-  rewrites the note goes out and the sentence is listed under
-  `verification.warnings` in the manifest and in the email. Headlines are
-  not checked.
+  rewrites the note is held like any other claim failure. Headlines are not
+  checked.
+- **Claims added on 4 December 2026.** Universals ("every", "all", "across
+  the board", "uniformly") against every member of the group; "parallel"
+  against the shift of every tenor; "narrow" or "mega-cap-led" against the
+  equal-weight S&P 500; "in X's favor" against the factor spread; "cut" or
+  "hiked" against the bank's moves; "52-week low for USD/XXX" against the
+  pair; "best across any region" against every region; and no auction,
+  speech or earnings that is not in the calendar. The sentences that went
+  out on 1 and 3 December are tests (`tests/test_claims_real.py`).
+- **Feedback of 9 December 2026** (on the 7 December export; tests in
+  `tests/test_feedback_dec9.py`). Correlation windows, previous values and
+  status lists are as in the client review above (`tests/test_feedback_dec8.py`).
+  On top of it:
+  - China's NBS publishes at 09:30 Beijing, and its events get that time
+    (`verified: "time_rule"`, `corrected_from`).
+  - Every row has `time_basis`: `observed` (the source's own time, or the
+    24-hour snapshot's) or `date_only` (the source gives only the date).
+  - Claims: positioning or flows only as one possible explanation, and a
+    "usual" relationship only with `cross_asset_correlation_60d` (Bitcoin vs
+    S&P 500, Gold vs Dollar index, over the anchor's last 60 sessions).

@@ -4,6 +4,7 @@ import types
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from andra import data
 from andra.analytics import fact_pack
@@ -81,33 +82,32 @@ ROLLED = {
 }
 
 
-def test_roll_day_change_is_on_one_contract(monkeypatch):
+@pytest.fixture()
+def no_history(monkeypatch, tmp_path):
+    from andra import history
+    monkeypatch.setattr(history, "HISTORY", tmp_path / "history")
+
+
+def test_roll_day_is_quoted_on_the_reference_contract(monkeypatch, no_history):
+    # BZ=F had moved to March; February is still the exchange's reference.
     fake_futures(monkeypatch, ROLLED, EVENING)
-    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
-    assert s.loc["2026-12-01"] == 92.18
-    assert round(100 * (s.iloc[-1] / s.iloc[-2] - 1), 2) == 0.90
-    assert s.loc["2026-11-30"] == 95.66
+    s, _, contract = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    assert (s.loc["2026-12-02"], s.loc["2026-12-01"]) == (95.81, 94.79)
+    assert contract["symbol"] == "BZG27"
 
 
-def test_no_roll_leaves_the_closes_alone(monkeypatch):
-    same = dict(ROLLED, **{"BZ=F": ROLLED["BZG27.NYM"]})
-    fake_futures(monkeypatch, same, EVENING)
-    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
-    assert s.loc["2026-12-01"] == 94.79
-
-
-def test_a_past_session_is_judged_on_its_own_closes(monkeypatch):
-    # Reporting on 1 December: BZ=F had gone from January to February.
+def test_a_past_session_is_judged_on_its_own_closes(monkeypatch, no_history):
     day = {k: {d: c for d, c in v.items() if d < "2026-12-02"} for k, v in ROLLED.items()}
     fake_futures(monkeypatch, day, EVENING)
     s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 1))
     assert s.loc["2026-11-30"] == 90.44
 
 
-def test_no_contract_found_leaves_the_closes_alone(monkeypatch):
+def test_no_contract_found_leaves_the_closes_alone(monkeypatch, no_history):
+    monkeypatch.setattr(data.time, "sleep", lambda s: None)
     fake_futures(monkeypatch, {"BZ=F": ROLLED["BZ=F"]}, EVENING)
-    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
-    assert s.loc["2026-12-01"] == 94.79
+    s, _, contract = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
+    assert s.loc["2026-12-01"] == 94.79 and contract is None
 
 
 def test_rows_carry_their_own_date_and_flag():
@@ -240,11 +240,3 @@ def test_after_the_reopen_a_future_is_read_at_its_settlement():
     # A run the next day for a past session: that bar is already final.
     late = dict(meta, regularMarketTime=meta["regularMarketTime"] + 86400)
     assert data._settled(_silver(44.725), late, dt.date(2026, 12, 2)).iloc[-1] == 44.725
-
-
-def test_a_tick_between_two_reads_still_finds_the_contract(monkeypatch):
-    # The March contract read a moment after BZ=F, one tick on.
-    moved = dict(ROLLED, **{"BZH27.NYM": dict(ROLLED["BZH27.NYM"], **{"2026-12-02": 93.04})})
-    fake_futures(monkeypatch, moved, EVENING)
-    s, _, _ = data._yahoo_one(BRENT, dt.date(2026, 11, 1), dt.date(2026, 12, 2))
-    assert s.loc["2026-12-01"] == 92.18

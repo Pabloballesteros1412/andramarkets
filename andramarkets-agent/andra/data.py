@@ -26,6 +26,7 @@ from dataclasses import dataclass, field as dc_field
 import numpy as np
 import pandas as pd
 
+from . import futures
 from . import raw as sources
 from .universe import (BLOCKS, FX, FX_LOCAL, FX_MORE, Instrument, all_instruments,
                        fx_only_keys)
@@ -86,7 +87,8 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
     the print time whenever it is the bar's close.
 
     Returns the closes, the print time and, for a future, the delivery month
-    it is quoted on (symbol, last, prev), read by that contract's own symbol.
+    it is quoted on (andra/futures.py): its code, last, prev and where the
+    prev came from.
     """
     import yfinance as yf
     t = yf.Ticker(ins.ticker)
@@ -119,21 +121,11 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
                 and abs(last.iloc[-1] - price) <= 1e-6 * max(1.0, abs(price))):
             stamp = ts.isoformat()
     contract = None
-    if ins.ticker.endswith("=F") and meta.get("exchangeName"):
-        s, front = _same_contract(ins.ticker, s, meta["exchangeName"])
-        if front is None:      # Yahoo drops the odd request: once more
-            time.sleep(2)
-            s, front = _same_contract(ins.ticker, s, meta["exchangeName"])
-    else:
-        front = None
     if ins.ticker.endswith("=F") or ins.ticker == "DX-Y.NYB":   # trade into the evening
         s = _settled(s, meta, end)
-    if front:
-        symbol, c, cmeta = front
-        c = _settled(c, cmeta, end).dropna()
-        if len(c) >= 2:
-            contract = {"symbol": symbol, "last": float(c.iloc[-1]),
-                        "prev": float(c.iloc[-2])}
+    root = futures.root_of(ins.ticker)
+    if root:
+        s, contract = _on_reference(ins.key, root, s, end)
     if ((ins.ticker in HOURLY_CLOSE or ins.ticker.endswith("-USD"))
             and pd.isna(s.get(pd.Timestamp(end)))):
         close = _hourly_close(t, end)
@@ -188,68 +180,61 @@ def _settled(s: pd.Series, meta: dict, end: dt.date) -> pd.Series:
     return s
 
 
-ROLL_TOL = 0.001       # prior closes further apart than this are two contracts
-MATCH_TOL = 0.002      # the contract in front is within this of the continuous close
-_MONTH_CODES = "FGHJKMNQUVXZ"
-
-
-def _same_contract(ticker: str, s: pd.Series, exchange: str):
-    """A continuous future's prior close, on the contract quoted today.
-
-    Yahoo's continuous tickers jump to the next delivery month with no
-    adjustment, so on a roll day the last two daily closes belong to two
-    different contracts and the session change is the gap between them, not a
-    move in the market. BZ=F rolled from February to March during the
-    2 December 2026 session and printed Brent at -1.88% on a day it rose about
-    1%. The contract in front is the first delivery month whose own close
-    matches the continuous one; when its prior close differs from the prior
-    daily bar, it replaces it.
-
-    While the market trades, the two are read moments apart and a tick can
-    come between them (silver and copper went unmatched in an evening read
-    of 2 December 2026 and showed +4.50% and +3.03% for +3.36% and +1.49%).
-    So the match is the nearest delivery month within MATCH_TOL, not only an
-    exact one; neighbouring months sit several times further apart.
-
-    Not the one-day chart's chartPreviousClose: once futures reopen at 18:00
-    New York it is the session's settlement, not the prior day's close.
-
-    Returns the closes and the contract in front: (symbol, its own two
-    closes, its chart metadata), or None when no delivery month could be
-    read. The cross-check compares the continuous series with it.
-    """
+def _contract_closes(code: str, end: dt.date):
+    """A delivery month's own daily closes up to `end`, read by its symbol,
+    and its chart metadata. The day's close is taken from the metadata while
+    the daily bar is still empty, as for every other ticker."""
     import yfinance as yf
-    live = s.dropna()
-    if len(live) < 2:
-        return s, None
-    day, before, last = live.index[-1], live.index[-2], float(live.iloc[-1])
-    best = None        # (gap to the continuous close, symbol, prior close, closes, metadata)
-    for n in range(7):
-        year, month = divmod(day.year * 12 + day.month - 1 + n, 12)
-        symbol = f"{ticker[:-2]}{_MONTH_CODES[month]}{year % 100:02d}.{exchange}"
+    t = yf.Ticker(futures.vendor_symbol(code))
+    h = t.history(start=end - dt.timedelta(days=12), end=end + dt.timedelta(days=1),
+                  interval="1d", auto_adjust=False, raise_errors=True)
+    c = h["Close"].astype(float)
+    if c.index.tz is not None:
+        c.index = c.index.tz_localize(None)
+    c.index = c.index.normalize()
+    c = c[~c.index.duplicated(keep="last")]
+    meta = t.history_metadata or {}
+    price, when, tz = (meta.get("regularMarketPrice"), meta.get("regularMarketTime"),
+                       meta.get("exchangeTimezoneName"))
+    if price is not None and when and tz:
+        day = pd.Timestamp(when, unit="s", tz="UTC").tz_convert(tz).tz_localize(None).normalize()
+        if day.date() <= end and pd.isna(c.get(day)):
+            c.loc[day] = float(price)
+    c = c.sort_index()
+    return _settled(c, meta, end).dropna()
+
+
+def _on_reference(key: str, root: str, s: pd.Series, end: dt.date):
+    """The continuous series with its last two closes taken from the
+    reference contract (andra/futures.py): the day's close is that
+    contract's, and the close before it is the same contract's settlement of
+    the previous session. The longer history (averages, 52-week range) stays
+    the continuous series. A settlement that differs from what the last
+    export published gets a prev_basis (snapshot_time.revisions).
+
+    Returns the series and the contract: {symbol (exchange code), last,
+    prev}, or None when the contract could not be read; the series is then
+    left as the vendor's continuous one and the cross-check of crude holds
+    the note."""
+    code = futures.reference(root, end)
+    c = None
+    for attempt in range(2):        # the vendor drops the odd request
         try:
-            t = yf.Ticker(symbol)
-            c = t.history(
-                start=before.date(), end=day.date() + dt.timedelta(days=1),
-                interval="1d", auto_adjust=False, raise_errors=True)["Close"]
-        except Exception:  # noqa: BLE001
-            continue       # no contract for that month
-        c.index = c.index.tz_localize(None).normalize()
-        c = c[~c.index.duplicated(keep="last")]
-        now, prev = c.get(day), c.get(before)
-        if pd.isna(now) or pd.isna(prev):
-            continue
-        gap = abs(now / last - 1)
-        if best is None or gap < best[0]:
-            best = (gap, symbol, float(prev), c.loc[[before, day]].astype(float),
-                    t.history_metadata or {})
-        if gap <= 1e-4:
-            break
-    if best and best[0] <= MATCH_TOL and abs(float(live.iloc[-2]) / best[2] - 1) > ROLL_TOL:
-        log.info("%s rolled to %s: prior close %g replaced by that contract's %g.",
-                 ticker, best[1], live.iloc[-2], best[2])
-        s.loc[before] = best[2]
-    return s, ((best[1], best[3], best[4]) if best else None)
+            c = _contract_closes(code, end)
+            if len(c) >= 2:
+                break
+        except Exception as e:  # noqa: BLE001
+            log.warning("%s: reference contract %s not read: %s", key, code, e)
+        c = None
+        time.sleep(2 if attempt == 0 else 0)
+    if c is None:
+        return s, None
+    day, before = c.index[-1], c.index[-2]
+    prev = float(c.iloc[-2])
+    s = s[s.index <= day].copy()
+    s.loc[day], s.loc[before] = float(c.iloc[-1]), prev
+    s = s.sort_index()
+    return s, {"symbol": code, "last": float(c.iloc[-1]), "prev": prev}
 
 
 def _yahoo(instrs: list[Instrument], start: dt.date, end: dt.date) -> pd.DataFrame:
@@ -542,7 +527,13 @@ PROVIDERS = {"yahoo": _yahoo, "fred": _fred, "bis": _bis, "official": _official,
              "bloomberg": _bloomberg}
 
 
-def load(asof: dt.date | None = None) -> MarketFrame:
+def load(asof: dt.date | None = None, settle=None) -> MarketFrame:
+    """Every series of `asof`. `settle`, when given, is called once the
+    whole universe has been read: it waits for the exchange's settlements of
+    crude (andra/settlements.wait), after which Brent and WTI are read again.
+    Waiting first would cost Asia: at 19:25 New York on 9 December 2026 the
+    vendor already had Tokyo and Seoul on the 10th, while Brent was still
+    the last trade (90.11) until ICE settled it (89.70) around 19:00."""
     asof = asof or dt.date.today()
     start = asof - dt.timedelta(days=WINDOW_DAYS)
 
@@ -561,6 +552,14 @@ def load(asof: dt.date | None = None) -> MarketFrame:
         except Exception as e:  # noqa: BLE001
             log.error("Provider %s failed outright: %s", src, e)
 
+    if settle is not None:
+        settle()
+        crude = [i for i in all_instruments()
+                 if i.src == "yahoo" and futures.root_of(i.ticker) in CRUDE_ROOTS]
+        df = _yahoo(crude, start, asof)
+        frames = [f.drop(columns=list(df.columns), errors="ignore") for f in frames] + [df]
+        for d, attr in ((times, "times"), (contracts, "contracts"), (retrieved, "retrieved")):
+            d.update(df.attrs.get(attr, {}))
     raw = pd.concat(frames, axis=1).sort_index() if frames else pd.DataFrame()
     raw.index = pd.to_datetime(raw.index)
     try:
@@ -609,6 +608,10 @@ def load(asof: dt.date | None = None) -> MarketFrame:
                     "close: %s", len(stale), asof, ", ".join(stale[:12]))
     return MarketFrame(px=px, snap=snap, asof=asof, missing=missing, stale=stale,
                        raw=raw)
+
+
+# The futures whose settlement the run waits for (andra/settlements.py).
+CRUDE_ROOTS = ("BZ", "CL")
 
 
 def _stale(raw: pd.DataFrame, asof: dt.date) -> list[str]:
@@ -673,5 +676,6 @@ def snapshot(px: pd.DataFrame, times: dict[str, str] | None = None,
             "contract": (contracts.get(key) or {}).get("symbol"),
             "contract_last": (contracts.get(key) or {}).get("last"),
             "contract_prev": (contracts.get(key) or {}).get("prev"),
+            "prev_source": (contracts.get(key) or {}).get("prev_source"),
         })
     return pd.DataFrame(rows).set_index("key") if rows else pd.DataFrame()

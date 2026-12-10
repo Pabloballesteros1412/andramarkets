@@ -65,7 +65,8 @@ ROW_BLOCKS = ("us_equity", "sectors", "factors", "europe", "apac", "americas", "
 # these are the archived values, not recomputed.
 CARRIED = ("risk_barometer", "breadth", "movers", "extremes",
            "spx_correlation_60d", "spx_correlation_window", "central_banks",
-           "technicals", "usd_returns", "factor_spreads")
+           "technicals", "usd_returns", "factor_spreads",
+           "cross_asset_correlation_60d", "cross_asset_correlation_window")
 # Sections added to the fact pack on 30 Nov 2026 (global coverage). An
 # archive written before then replays without them, as it gains no FX
 # section it never had.
@@ -74,7 +75,9 @@ ADDED = ("emea", "global_equities", "spx_correlation_60d", "global_sovereigns",
          # and on 1 Dec 2026: levels, dollar returns, factors, the calendar.
          "technicals", "usd_returns", "factors", "factor_spreads", "calendar",
          # and on 3 Dec 2026: the dates the correlation is measured over.
-         "spx_correlation_window")
+         "spx_correlation_window",
+         # and on 9 Dec 2026: the cross-asset correlations a note may call usual.
+         "cross_asset_correlation_60d", "cross_asset_correlation_window")
 
 
 # ------------------------------------------------------------------ fetching
@@ -183,8 +186,11 @@ def archived_frame(facts: dict):
     times = {r["key"]: r.get("time") for r in rows if r.get("key") in cols and r.get("time")}
     retrieved = {r["key"]: r["retrieved_at"] for r in rows
                  if r.get("key") in cols and r.get("retrieved_at")}
-    contracts = {r["key"]: {"symbol": r["contract"], "last": r.get("contract_last"),
-                            "prev": r.get("contract_prev")}
+    # Archives before 4 December 2026 name the contract by the vendor's
+    # symbol (BZH27.NYM): the exchange code is the part before the dot.
+    contracts = {r["key"]: {"symbol": r["contract"].split(".")[0],
+                            "last": r.get("contract_last"), "prev": r.get("contract_prev"),
+                            "prev_source": r.get("prev_source")}
                  for r in rows if r.get("key") in cols and r.get("contract")}
     snap = snapshot(raw, times, retrieved, contracts)
     return MarketFrame(px=raw.ffill(), snap=snap, asof=target.date(),
@@ -310,7 +316,8 @@ def compare(old_facts: dict, new_facts: dict, tol: float = 0.0015) -> list[tuple
         # the unrounded copy, the contract's closes and the count of sessions
         # in each window on 3 December 2026.
         if x is None and k.endswith((".prev", ".sessions", ".contract_last",
-                                     ".contract_prev")):
+                                     ".contract_prev", ".contract_month",
+                                     ".prev_source")):
             continue
         # calc repeats the figures above unrounded: one listing is enough.
         if k.startswith(("calc.", "methodology.")) or ".calc." in k:
