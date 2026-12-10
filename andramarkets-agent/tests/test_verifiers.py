@@ -282,6 +282,18 @@ def test_the_run_before_this_one_can_be_stated(dec1):
     assert [f.check for f in claims.verify(bad, facts)] == ["streak"]
 
 
+def test_the_phrase_says_which_way_its_run_went(dec1):
+    # Held the 9 December note: the Russell on +1 after -4, and "higher"
+    # next to the phrase was read as the four-session run's direction.
+    facts = _with_tech(dec1[0], rut={"streak_sessions": 1, "prior_streak_sessions": -4})
+    ok = ("US indices were mixed to flat: the Russell 2000 outperformed with +0.68%, "
+          "a single session higher after a four-session losing streak.")
+    assert claims.verify({"equities": ok}, facts) == []
+    bad = ("US indices were mixed to flat: the Russell 2000 outperformed with +0.68%, "
+           "a single session lower after a four-session winning streak.")
+    assert [f.check for f in claims.verify({"equities": bad}, facts)] == ["streak"]
+
+
 def test_a_broken_run_and_the_shorthand_for_an_index(dec1):
     # Held the 2 December note again: the S&P 500 and the Nasdaq 100 were on
     # -1 after +3, the Russell 2000 on +7.
