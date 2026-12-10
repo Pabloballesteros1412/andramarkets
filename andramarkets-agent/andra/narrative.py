@@ -179,7 +179,8 @@ has events, take them from it with their time (New York) and region, and
 their figures where given: prior_period is the figure for the period before
 reference_period ("Q2 was +0.6%"); previous_estimate is an earlier estimate
 of reference_period itself ("the flash estimate was +0.4%"). Never call one
-the other. One per line.
+the other. A company's eps_estimate is the analysts' expected EPS for its
+reference_period, never a prior figure. One per line.
 
 ===international===
 Two paragraphs: the global relay. How Asia-Pacific closed, what Europe did
