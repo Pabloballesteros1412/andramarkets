@@ -730,6 +730,21 @@ def test_14_gilt_quoted_at_its_prior_close(said4):
     assert "5.22" in f.message
 
 
+@pytest.mark.parametrize("sentence, held", [
+    # the LinkedIn caption of the 9 December 2026 check run
+    ("Equity headlines barely moved, the S&P 500 closed at 7258.07 against 7257.08 "
+     "the prior session.", False),
+    ("The S&P 500 closed at 7258.07, versus 7257.08 on Tuesday.", False),
+    ("The S&P 500 closed at 7257.08.", True),
+])
+def test_a_prior_close_said_as_such(sentence, held):
+    facts = {"us_equity": [{"key": "spx", "name": "S&P 500", "last": 7258.07,
+                            "prev": 7257.08, "chg": 0.01, "as_of": "2026-12-09"}],
+             "date": "2026-12-09"}
+    got = [f for f in claims.verify({"linkedin": sentence}, facts) if f.check == "prior_level"]
+    assert bool(got) is held
+
+
 _TECH = {"technicals": [{"key": "spx", "name": "S&P 500", "last": 7297.07,
                          "ma50": 7560.99, "ma200": 7367.26,
                          "vs_ma50_pct": -3.49, "vs_ma200_pct": -0.95}],

@@ -1717,8 +1717,12 @@ def every_measure(section, sentence, facts, ctx) -> list[Failure]:
 
 
 # ------------------------------------------------- a level that was the prior
-_FROM = re.compile(r"\b(?:from|was|were|previous|prior|before|yesterday|had been)\b[^.;]{0,25}$",
-                   re.I)
+_FROM = re.compile(r"\b(?:from|was|were|previous|prior|before|yesterday|had been|"
+                   r"against|versus|vs)\b[^.;]{0,25}$", re.I)
+# Said after the figure: "closed at 7258.07 against 7257.08 the prior
+# session" (the LinkedIn caption of 9 December 2026).
+_FROM_AFTER = re.compile(r"^\S+\s+(?:(?:in|on|at) )?(?:the |its )?(?:prior|previous|"
+                         r"day before|session before)\b", re.I)
 
 
 def prior_level(section, sentence, facts, ctx) -> list[Failure]:
@@ -1738,7 +1742,8 @@ def prior_level(section, sentence, facts, ctx) -> list[Failure]:
         dec = len(text.split()[0].rstrip("%,").split(".")[1]) if "." in text.split()[0] else 0
         if dec == 0 or round(prev, dec) == round(last, dec):
             continue
-        if round(v, dec) != round(prev, dec) or _FROM.search(sentence[:pos]):
+        if (round(v, dec) != round(prev, dec) or _FROM.search(sentence[:pos])
+                or _FROM_AFTER.search(sentence[pos:])):
             continue
         out.append(Failure(
             CLAIMS, "prior_level",
