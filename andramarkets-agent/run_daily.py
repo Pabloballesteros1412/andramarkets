@@ -197,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1 · Data
+    settled = None
     if replay and args.replay_data == "archive":
         mf = replay_mod.archived_frame(replay["facts"])
         log.info("Replay: market data rebuilt from the archived fact pack.")
@@ -205,6 +206,14 @@ def main(argv: list[str] | None = None) -> int:
         mf = synthetic_frame(date)
         log.info("Demo mode: synthetic data, no external calls.")
     else:
+        # Brent and WTI go out on the session's settlement: wait until ICE
+        # has published it before reading the vendor (andra/settlements.py).
+        if not replay:
+            from andra import settlements
+            t_s = time.monotonic()
+            settled = settlements.wait(date)
+            log.info("Exchange settlements: %s in %.1f s.",
+                     "read" if settled else "NOT READ", time.monotonic() - t_s)
         from andra.data import load
         mf = load(date)
         if replay and args.replay_data == "history":
@@ -259,16 +268,11 @@ def main(argv: list[str] | None = None) -> int:
     # and do not read the second source.
     live = not (args.demo or replay)
     v0 = time.monotonic()
-    second = settled = None
+    second = None
     if live:
         from verifiers.crosscheck import fetch_second_source
         second = fetch_second_source(date)
         log.info("Second source: %d of the key series read.", len(second))
-        from andra import settlements
-        t_s = time.monotonic()
-        settled = settlements.fetch(date)
-        log.info("Exchange settlements: %s in %.1f s.",
-                 "read" if settled else "NOT READ", time.monotonic() - t_s)
     checked = verifiers.verify_facts(facts, second, dt.datetime.now(dt.timezone.utc),
                                      settled)
     v_seconds = time.monotonic() - v0

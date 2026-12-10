@@ -204,38 +204,10 @@ def test_ice_settlements_are_read_by_contract():
     for day, settle, prev in (("2026-12-01", 94.79, 90.44), ("2026-12-02", 95.33, 94.79),
                               ("2026-12-03", 92.94, 95.33)):
         assert settlements.parse(ICE_FEB, dt.date.fromisoformat(day)) == {
-            "settle": settle, "prev": prev, "basis": "settlement"}
+            "settle": settle, "prev": prev}
     got = settlements.fetch(dt.date(2026, 12, 3), get=_ice)
-    assert got == {"BZG27": {"settle": 92.94, "prev": 95.33, "basis": "settlement"},
-                   "CLF27": {"settle": 84.36, "prev": 86.99, "basis": "settlement"}}
-
-
-# ICE's contract list at 23:15 UTC on 9 December 2026, when the history's last
-# bar was still the 8th (90.75): the session's last trade and its change from
-# that settlement.
-ICE_LIST_DEC9 = json.dumps([
-    {"marketId": 6018424, "marketStrip": "Feb27", "lastPrice": 90.06,
-     "change": -0.7603305785123942, "lastTime": "12/09/2026 10:59 PM GMT"},
-    {"marketId": 6018436, "marketStrip": "Mar27", "lastPrice": 88.12,
-     "change": -0.25, "lastTime": "12/08/2026 10:59 PM GMT"}])
-
-
-def test_before_ice_settles_the_session_its_last_trade_is_used():
-    from andra import settlements
-    day = dt.date(2026, 12, 9)
-    assert settlements.closing_quotes(ICE_LIST_DEC9, "BZ", day) == {
-        "BZG27": {"settle": 90.06, "prev": 90.75, "basis": "last_trade"}}
-
-    def ice(url):
-        if "contract-data" in url:
-            return ICE_LIST_DEC9 if "productId=254" in url else ICE_WTI
-        return ICE_FEB                  # no bar for 9 December
-    got = settlements.fetch(day, get=ice)
-    assert got == {"BZG27": {"settle": 90.06, "prev": 90.75, "basis": "last_trade"}}
-    # our 18:13 print of Brent passes against it, and says the basis
-    pack = _pack(90.06, 90.75)
-    failures, detail = _settlement(pack, got)
-    assert not failures and detail["brent"]["basis"] == "last_trade"
+    assert got == {"BZG27": {"settle": 92.94, "prev": 95.33},
+                   "CLF27": {"settle": 84.36, "prev": 86.99}}
 
 
 def test_a_session_ice_has_not_published_is_left_out():
@@ -281,3 +253,41 @@ def test_crude_is_held_when_the_settlement_cannot_be_read():
     assert failures and detail["brent"]["status"] == "suspect"
     failures, _ = _settlement(_pack(92.94, 95.33, contract="BZH27"), SETTLED)
     assert failures                     # no settlement for that contract
+
+
+# ICE published the settlements of 9 December 2026 between 18:22 and 19:02
+# New York; the run of 18:13 read Brent's last trade (90.11) instead of its
+# settlement (89.70).
+def test_the_run_waits_for_the_sessions_settlements():
+    from andra import settlements
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    day = dt.date(2026, 12, 9)
+    both = {"BZG27": {"settle": 89.70, "prev": 90.75},
+            "CLF27": {"settle": 82.01, "prev": 82.29}}
+    replies = [None, {"CLF27": both["CLF27"]}, both]
+    clock = [dt.datetime(2026, 12, 9, 18, 13, tzinfo=ny)]
+    slept = []
+
+    def sleep(s):
+        slept.append(s)
+        clock[0] += dt.timedelta(seconds=s)
+    got = settlements.wait(day, fetch_=lambda d: replies.pop(0),
+                           now=lambda: clock[0], sleep=sleep)
+    assert got == both and slept == [600, 600]
+
+
+def test_the_wait_stops_at_the_deadline():
+    from andra import settlements
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    clock = [dt.datetime(2026, 12, 9, 19, 45, tzinfo=ny)]
+
+    def sleep(s):
+        clock[0] += dt.timedelta(seconds=s)
+    got = settlements.wait(dt.date(2026, 12, 9), fetch_=lambda d: None,
+                           now=lambda: clock[0], sleep=sleep)
+    assert got is None and clock[0].hour == 20
+    # a past session already settled: no wait
+    assert settlements.wait(dt.date(2026, 12, 3), fetch_=lambda d: {"BZG27": 1, "CLF27": 1},
+                            sleep=lambda s: 1 / 0) == {"BZG27": 1, "CLF27": 1}

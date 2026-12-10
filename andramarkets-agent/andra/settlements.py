@@ -11,13 +11,22 @@ On 1, 2 and 3 December 2026 the note quoted Brent on the March contract
 settlements of February 2027 Brent on those days: 94.79, 95.33, 92.94.
 
 CME's settlements page, read before, refuses requests from GitHub Actions.
+
+ICE adds a session's settlement to the history hours after the close: on 9
+December 2026 it was not there at 18:22 New York and was at 19:02 (Brent
+89.70, WTI 82.01). Until then the vendor's Brent close is the last trade
+(90.11 at 18:08), not the settlement. The run waits for it (wait).
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
 import logging
+import time
 import urllib.request
+from zoneinfo import ZoneInfo
+
+from andra import futures
 
 log = logging.getLogger("andra.settlements")
 
@@ -27,6 +36,9 @@ STRIPS = 3                  # delivery months read per product, nearest first
 # The fact pack's close against the settlement: percent apart on the level,
 # points apart on the session change. Beyond either, the note is held.
 LEVEL_TOL, CHANGE_TOL = 0.5, 0.3
+# How the run waits for the session's settlements: asks every PAUSE seconds
+# until both reference contracts are there or New York reaches DEADLINE.
+PAUSE, DEADLINE = 600, dt.time(20, 0)
 _MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 _CODES = "FGHJKMNQUVXZ"
 
@@ -50,27 +62,6 @@ def contracts(text: str, root: str) -> dict[str, int]:
     return out
 
 
-def closing_quotes(text: str, root: str, day: dt.date) -> dict[str, dict]:
-    """While the session's settlement is not yet in ICE's history (it was not
-    at 18:13 New York on 9 December 2026), the contract list's last trade of
-    the session and its change from the previous settlement: {"settle" (the
-    last trade), "prev" (the previous settlement, exact), "basis"}. Only
-    quotes timed on `day` (GMT)."""
-    out = {}
-    for r in json.loads(text):
-        code = _code(root, r.get("marketStrip") or "")
-        last, change, when = r.get("lastPrice"), r.get("change"), r.get("lastTime") or ""
-        try:
-            stamp = dt.datetime.strptime(when.replace(" GMT", ""), "%m/%d/%Y %I:%M %p").date()
-        except ValueError:
-            continue
-        if code and last is not None and change is not None and stamp == day:
-            out[code] = {"settle": float(last),
-                         "prev": round(float(last) / (1 + float(change) / 100), 4),
-                         "basis": "last_trade"}
-    return out
-
-
 def parse(text: str, day: dt.date) -> dict | None:
     """{"settle", "prev"} of `day` from one contract's daily history: the
     settlement of that session and of the session before it. None when the
@@ -84,7 +75,7 @@ def parse(text: str, day: dt.date) -> dict | None:
     closes.sort()
     for i, (d, price) in enumerate(closes):
         if d == day and i > 0:
-            return {"settle": price, "prev": closes[i - 1][1], "basis": "settlement"}
+            return {"settle": price, "prev": closes[i - 1][1]}
     return None
 
 
@@ -97,20 +88,38 @@ def _get(url: str) -> str:
 
 def fetch(day: dt.date, get=_get) -> dict[str, dict] | None:
     """The settlements of `day` for Brent and WTI, by contract code (BZG27,
-    CLF27), each with its basis: settlement, or last_trade while ICE has not
-    yet added the session's settlement to its history (closing_quotes). None
-    when ICE could not be read. A contract with neither is left out, so the
-    check holds it."""
+    CLF27). None when ICE could not be read. A contract whose session is not
+    published yet is left out, so the check holds it."""
     out = {}
     for root, query in PRODUCTS.items():
         try:
-            text = get(BASE + "contract-data?" + query)
-            listed, quotes = contracts(text, root), closing_quotes(text, root, day)
+            listed = contracts(get(BASE + "contract-data?" + query), root)
             for code, market in list(listed.items())[:STRIPS]:
                 got = parse(get(f"{BASE}data/historical?marketId={market}&historicalSpan=1"), day)
-                if got or code in quotes:
-                    out[code] = got or quotes[code]
+                if got:
+                    out[code] = got
         except Exception as e:  # noqa: BLE001
             log.warning("Exchange settlements for %s not read: %s", root, e)
             return None
     return out or None
+
+
+def wait(day: dt.date, fetch_=None, now=None, sleep=time.sleep) -> dict | None:
+    """fetch(day), asked again every PAUSE seconds until it holds the
+    settlement of both reference contracts (Brent and WTI, andra/futures.py)
+    or it is DEADLINE in New York on or after `day`. Returns the last reply;
+    the cross-check holds the note if a contract is still missing."""
+    fetch_ = fetch_ or fetch
+    now = now or (lambda: dt.datetime.now(ZoneInfo("America/New_York")))
+    wanted = {futures.reference(root, day) for root in PRODUCTS}
+    while True:
+        got = fetch_(day)
+        if got and wanted <= set(got):
+            return got
+        t = now()
+        if (t.date(), t.time()) >= (day, DEADLINE):
+            return got
+        log.info("Settlements of %s not all published yet (%s); asking again "
+                 "in %d min.", day, ", ".join(sorted(wanted - set(got or {}))),
+                 PAUSE // 60)
+        sleep(PAUSE)

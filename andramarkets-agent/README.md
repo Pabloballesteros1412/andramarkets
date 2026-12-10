@@ -323,11 +323,13 @@ only ever added to it, never renamed or removed.
 - **Crude cross-check.** WTI and Brent against the exchange's own settlement
   of the same contract, read from ICE's public product pages (ICE Brent and
   ICE WTI, which settles on the NYMEX price; `andra/settlements.py`). No key
-  is needed. ICE adds the session's settlement to its history some hours
-  after the close (not yet there at 18:13 New York on 9 December 2026);
-  until then the check uses ICE's last trade of the session and the previous
-  settlement implied by its change, and `crosscheck.settlement` records
-  `basis: last_trade`. More than 0.5% on the close
+  is needed. ICE adds the session's settlement some hours after the close
+  (on 9 December 2026 between 18:22 and 19:02 New York; until then the
+  vendor's Brent close is the last trade, 90.11 against a settlement of
+  89.70), so a live run asks ICE every 10 minutes and reads the market data
+  only once both reference contracts have settled, or at 20:00 New York at
+  the latest. The note therefore goes out around 19:00 to 19:30 New York.
+  More than 0.5% on the close
   or 0.3 points on the change holds the note and sends the alert email; so
   does a settlement that cannot be read. The fund (USO, BNO) stays as a third
   control.

@@ -486,7 +486,7 @@ def _live_run(monkeypatch, tmp_path, frame, write):
         return mf
 
     monkeypatch.setattr(data, "load", load)
-    monkeypatch.setattr(settlements, "fetch", lambda date: settled)
+    monkeypatch.setattr(settlements, "wait", lambda date: settled)  # filled by load
     monkeypatch.setattr(crosscheck, "fetch_second_source", lambda date: {})
     monkeypatch.setattr(run_daily, "_calendar", lambda date, live=True: [])
     monkeypatch.setattr(narrative, "write", write)
