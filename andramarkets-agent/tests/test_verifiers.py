@@ -487,7 +487,9 @@ def _live_run(monkeypatch, tmp_path, frame, write):
     from andra import settlements
     settled = {}
 
-    def load(date):
+    def load(date, settle=None):
+        if settle:
+            settle()
         # As data.load leaves it: each crude future on its reference
         # contract, and the exchange settling that contract at the same close.
         mf = frame(date)

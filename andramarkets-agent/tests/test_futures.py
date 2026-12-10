@@ -291,3 +291,33 @@ def test_the_wait_stops_at_the_deadline():
     # a past session already settled: no wait
     assert settlements.wait(dt.date(2026, 12, 3), fetch_=lambda d: {"BZG27": 1, "CLF27": 1},
                             sleep=lambda s: 1 / 0) == {"BZG27": 1, "CLF27": 1}
+
+
+def test_crude_is_read_again_once_settled_and_nothing_else(monkeypatch):
+    # 9 December 2026: the first read (18:08 New York) had Brent's last trade,
+    # 90.11; read after ICE's settlement, 89.70. The Nikkei, read once, keeps
+    # its 9 December close instead of the next session's.
+    import pandas as pd
+    from andra import data
+    days = pd.to_datetime(["2026-12-08", "2026-12-09"])
+    calls, order = [], []
+
+    def yahoo(instrs, start, end):
+        calls.append(sorted(i.key for i in instrs))
+        first = len(calls) == 1
+        cols = {i.key: [100.0, 101.0] for i in instrs}
+        if "brent" in cols:
+            cols["brent"] = [90.75, 90.11 if first else 89.70]
+        if "nky" in cols:
+            cols["nky"] = [60012.33, 59354.99 if first else 60500.0]
+        return pd.DataFrame(cols, index=days)
+
+    monkeypatch.setattr(data, "_yahoo", yahoo)
+    monkeypatch.setattr(data, "PROVIDERS", {"yahoo": yahoo})
+    monkeypatch.setattr(data, "_treasury", lambda asof: {})
+    monkeypatch.setattr(data, "_ecb_fixes", lambda: (_ for _ in ()).throw(OSError("off")))
+    monkeypatch.setattr(data, "prev_basis", lambda snap, asof: snap)
+    mf = data.load(dt.date(2026, 12, 9), settle=lambda: order.append("settled"))
+    assert order == ["settled"] and calls[1] == ["brent", "wti"]
+    assert mf.raw.at[days[1], "brent"] == 89.70
+    assert mf.raw.at[days[1], "nky"] == 59354.99

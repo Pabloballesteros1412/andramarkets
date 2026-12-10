@@ -326,9 +326,11 @@ only ever added to it, never renamed or removed.
   is needed. ICE adds the session's settlement some hours after the close
   (on 9 December 2026 between 18:22 and 19:02 New York; until then the
   vendor's Brent close is the last trade, 90.11 against a settlement of
-  89.70), so a live run asks ICE every 10 minutes and reads the market data
-  only once both reference contracts have settled, or at 20:00 New York at
-  the latest. The note therefore goes out around 19:00 to 19:30 New York.
+  89.70), so a live run reads the market data at the usual time, then asks
+  ICE every 10 minutes until both reference contracts have settled, or until
+  20:00 New York at the latest, and reads Brent and WTI again. Only crude
+  waits: by 19:25 New York the vendor already has Tokyo and Seoul on the
+  next session. The note therefore goes out around 19:00 to 19:30 New York.
   More than 0.5% on the close
   or 0.3 points on the change holds the note and sends the alert email; so
   does a settlement that cannot be read. The fund (USO, BNO) stays as a third

@@ -206,16 +206,18 @@ def main(argv: list[str] | None = None) -> int:
         mf = synthetic_frame(date)
         log.info("Demo mode: synthetic data, no external calls.")
     else:
-        # Brent and WTI go out on the session's settlement: wait until ICE
-        # has published it before reading the vendor (andra/settlements.py).
-        if not replay:
+        # Brent and WTI go out on the session's settlement: once the rest
+        # has been read, wait until ICE has published it, then read crude
+        # again (andra/settlements.py, data.load).
+        def settle():
+            nonlocal settled
             from andra import settlements
             t_s = time.monotonic()
             settled = settlements.wait(date)
             log.info("Exchange settlements: %s in %.1f s.",
                      "read" if settled else "NOT READ", time.monotonic() - t_s)
         from andra.data import load
-        mf = load(date)
+        mf = load(date, settle=None if replay else settle)
         if replay and args.replay_data == "history":
             mf = replay_mod.pin_to_archive(mf, replay["facts"])
     log.info("Snapshot ready: %d series, %d with no print.", len(mf.snap), len(mf.missing))

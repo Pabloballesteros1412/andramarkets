@@ -506,7 +506,13 @@ PROVIDERS = {"yahoo": _yahoo, "fred": _fred, "bis": _bis, "official": _official,
              "bloomberg": _bloomberg}
 
 
-def load(asof: dt.date | None = None) -> MarketFrame:
+def load(asof: dt.date | None = None, settle=None) -> MarketFrame:
+    """Every series of `asof`. `settle`, when given, is called once the
+    whole universe has been read: it waits for the exchange's settlements of
+    crude (andra/settlements.wait), after which Brent and WTI are read again.
+    Waiting first would cost Asia: at 19:25 New York on 9 December 2026 the
+    vendor already had Tokyo and Seoul on the 10th, while Brent was still
+    the last trade (90.11) until ICE settled it (89.70) around 19:00."""
     asof = asof or dt.date.today()
     start = asof - dt.timedelta(days=WINDOW_DAYS)
 
@@ -525,6 +531,14 @@ def load(asof: dt.date | None = None) -> MarketFrame:
         except Exception as e:  # noqa: BLE001
             log.error("Provider %s failed outright: %s", src, e)
 
+    if settle is not None:
+        settle()
+        crude = [i for i in all_instruments()
+                 if i.src == "yahoo" and futures.root_of(i.ticker) in CRUDE_ROOTS]
+        df = _yahoo(crude, start, asof)
+        frames = [f.drop(columns=list(df.columns), errors="ignore") for f in frames] + [df]
+        for d, attr in ((times, "times"), (contracts, "contracts"), (retrieved, "retrieved")):
+            d.update(df.attrs.get(attr, {}))
     raw = pd.concat(frames, axis=1).sort_index() if frames else pd.DataFrame()
     raw.index = pd.to_datetime(raw.index)
     try:
@@ -573,6 +587,10 @@ def load(asof: dt.date | None = None) -> MarketFrame:
                     "close: %s", len(stale), asof, ", ".join(stale[:12]))
     return MarketFrame(px=px, snap=snap, asof=asof, missing=missing, stale=stale,
                        raw=raw)
+
+
+# The futures whose settlement the run waits for (andra/settlements.py).
+CRUDE_ROOTS = ("BZ", "CL")
 
 
 # Markets with no official close: the change is measured from the value the
