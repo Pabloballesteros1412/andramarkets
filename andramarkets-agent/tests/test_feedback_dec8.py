@@ -468,3 +468,22 @@ def test_the_dollar_gaining_against_every_currency_means_they_fell():
     bad = "Every G10 currency rose against the dollar."
     assert [f for f in claims.verify({"fx": ok}, facts) if f.check == "universal"] == []
     assert [f.check for f in claims.verify({"fx": bad}, facts)].count("universal") == 1
+
+
+def test_second_worst_is_checked_as_second():
+    """Run 235 held the 10 December note: "the SMI's ... -2.87% dollar loss,
+    the second worst in the group on that basis, behind Sweden's OMX
+    Stockholm 30 at -2.99%, the region's worst in dollar terms" was read as
+    the SMI being called the worst."""
+    import json
+    from pathlib import Path
+
+    from verifiers import claims
+    facts = json.loads((Path(__file__).parent / "data" / "dec10_europe.json").read_text())
+    ok = ("The Swiss franc's weaker showing made the SMI's -1.39% local loss a -2.87% "
+          "dollar loss, the second worst in the group on that basis, behind Sweden's "
+          "OMX Stockholm 30 at -2.99%, the region's worst in dollar terms.")
+    assert [f for f in claims.verify({"europe": ok}, facts) if f.check == "ranking"] == []
+    for bad in ("The SMI's -2.87% dollar loss was the worst in the group on that basis.",
+                "The SMI's -2.87% dollar loss was the third worst in the group."):
+        assert [f.check for f in claims.verify({"europe": bad}, facts)].count("ranking") == 1

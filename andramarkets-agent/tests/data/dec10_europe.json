@@ -1,0 +1,439 @@
+{
+ "date": "2026-12-10",
+ "europe": [
+  {
+   "key": "sx5e",
+   "name": "EURO STOXX 50",
+   "last": 6120.96,
+   "prev": 6210.3,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.44,
+   "ytd": 3.33,
+   "high52": 6551.22,
+   "low52": 5501.28,
+   "date": "2026-12-10",
+   "time": "2026-12-10T18:00:00+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "dax",
+   "name": "DAX 40",
+   "last": 25605.05,
+   "prev": 25975.26,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.43,
+   "ytd": 4.34,
+   "high52": 26771.88,
+   "low52": 22300.75,
+   "date": "2026-12-10",
+   "time": "2026-12-10T18:00:00+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "cac",
+   "name": "CAC 40",
+   "last": 8260.81,
+   "prev": 8375.78,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.37,
+   "ytd": 0.8,
+   "high52": 8726.03,
+   "low52": 7665.62,
+   "date": "2026-12-10",
+   "time": "2026-12-10T18:05:02+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ftse",
+   "name": "FTSE 100",
+   "last": 10877.32,
+   "prev": 10978.2,
+   "prev_as_of": "2026-12-09",
+   "chg": -0.92,
+   "ytd": 9.31,
+   "high52": 10978.2,
+   "low52": 9649.0,
+   "date": "2026-12-10",
+   "time": "2026-12-10T16:35:29+00:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "prev_basis": "revision: the export of 2026-12-09 published 10978.17 for 2026-12-09; the source now gives 10978.200195",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ibex",
+   "name": "IBEX 35",
+   "last": 19242.7,
+   "prev": 19467.2,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.15,
+   "ytd": 10.01,
+   "high52": 20213.6,
+   "low52": 16714.0,
+   "date": "2026-12-10",
+   "time": "2026-12-10T17:35:30+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "mib",
+   "name": "FTSE MIB",
+   "last": 49787.82,
+   "prev": 50453.0,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.32,
+   "ytd": 9.73,
+   "high52": 53717.0,
+   "low52": 42841.0,
+   "date": "2026-12-10",
+   "time": "2026-12-10T17:35:29+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "prev_basis": "revision: the export of 2026-12-09 published 50452.52 for 2026-12-09; the source now gives 50453.0",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "smi",
+   "name": "SMI",
+   "last": 14918.22,
+   "prev": 15129.19,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.39,
+   "ytd": 12.61,
+   "high52": 15192.58,
+   "low52": 12320.99,
+   "date": "2026-12-10",
+   "time": "2026-12-10T17:31:10+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "aex",
+   "name": "AEX",
+   "last": 1108.78,
+   "prev": 1121.46,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.13,
+   "ytd": 14.59,
+   "high52": 1145.14,
+   "low52": 929.6,
+   "date": "2026-12-10",
+   "time": "2026-12-10T18:05:02+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "stoxx600",
+   "name": "STOXX Europe 600",
+   "last": 647.81,
+   "prev": 656.02,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.25,
+   "ytd": 7.65,
+   "high52": 664.14,
+   "low52": 573.28,
+   "date": "2026-12-10",
+   "time": "2026-12-10T18:00:00+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "omx",
+   "name": "OMX Stockholm 30",
+   "last": 3316.4,
+   "prev": 3362.29,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.36,
+   "ytd": 15.11,
+   "high52": 3362.48,
+   "low52": 2794.95,
+   "date": "2026-12-10",
+   "time": "2026-12-10T17:35:00+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "prev_basis": "revision: the export of 2026-12-09 published 3362.28 for 2026-12-09; the source now gives 3362.290039",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "bel20",
+   "name": "BEL 20",
+   "last": 6190.53,
+   "prev": 6283.57,
+   "prev_as_of": "2026-12-09",
+   "chg": -1.48,
+   "ytd": 21.09,
+   "high52": 6291.42,
+   "low52": 4916.79,
+   "date": "2026-12-10",
+   "time": "2026-12-10T18:05:02+01:00",
+   "retrieved_at": "2026-12-11T00:32:03Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-10",
+   "market_status": "open",
+   "data_status": "available"
+  }
+ ],
+ "usd_returns": [
+  {
+   "key": "sx5e",
+   "name": "EURO STOXX 50",
+   "chg_local": -1.44,
+   "ccy_chg": -1.22,
+   "chg_usd": -2.64,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "sx5e",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "stoxx600",
+   "name": "STOXX Europe 600",
+   "chg_local": -1.25,
+   "ccy_chg": -1.22,
+   "chg_usd": -2.46,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "stoxx600",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "dax",
+   "name": "DAX 40",
+   "chg_local": -1.43,
+   "ccy_chg": -1.22,
+   "chg_usd": -2.63,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "dax",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "cac",
+   "name": "CAC 40",
+   "chg_local": -1.37,
+   "ccy_chg": -1.22,
+   "chg_usd": -2.58,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "cac",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ibex",
+   "name": "IBEX 35",
+   "chg_local": -1.15,
+   "ccy_chg": -1.22,
+   "chg_usd": -2.36,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "ibex",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "mib",
+   "name": "FTSE MIB",
+   "chg_local": -1.32,
+   "ccy_chg": -1.22,
+   "chg_usd": -2.53,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "mib",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "aex",
+   "name": "AEX",
+   "chg_local": -1.13,
+   "ccy_chg": -1.22,
+   "chg_usd": -2.34,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "aex",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "bel20",
+   "name": "BEL 20",
+   "chg_local": -1.48,
+   "ccy_chg": -1.22,
+   "chg_usd": -2.69,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "bel20",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ftse",
+   "name": "FTSE 100",
+   "chg_local": -0.92,
+   "ccy_chg": -1.15,
+   "chg_usd": -2.06,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "ftse",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "gbpusd",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "smi",
+   "name": "SMI",
+   "chg_local": -1.39,
+   "ccy_chg": -1.5,
+   "chg_usd": -2.87,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "smi",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "usdchf",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "omx",
+   "name": "OMX Stockholm 30",
+   "chg_local": -1.36,
+   "ccy_chg": -1.65,
+   "chg_usd": -2.99,
+   "as_of": "2026-12-10",
+   "inputs": [
+    {
+     "key": "omx",
+     "as_of": "2026-12-10"
+    },
+    {
+     "key": "usdsek",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  }
+ ]
+}
