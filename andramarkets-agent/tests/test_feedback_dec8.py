@@ -431,3 +431,40 @@ def test_a_losing_run_before_a_single_gain_is_read_as_losing():
     assert [f for f in claims.verify({"equities": ok}, facts) if f.check == "streak"] == []
     bad = "The Russell 2000 extended a 4-session winning streak, its single session higher."
     assert [f.check for f in claims.verify({"equities": bad}, facts)] == ["streak"]
+
+
+# ------------------------------------------------ 10 December 2026 hold
+def test_a_denied_claim_is_not_the_claim():
+    """Run 234 held the 10 December note on two true sentences, each saying
+    the opposite of what the check looks for."""
+    from verifiers import claims
+    facts = {"date": "2026-12-10",
+             "us_equity": [{"key": "spx", "name": "S&P 500", "chg": -2.91, "as_of": "2026-12-10"}],
+             "factors": [{"key": "rsp", "name": "S&P 500 equal weight", "chg": -2.75,
+                          "as_of": "2026-12-10"}],
+             "cross_asset_correlation_60d": {"Gold vs Dollar index": -0.16}}
+    broad = ("Breadth was poor by the headline count, but the equal-weight S&P 500 (RSP) "
+             "fell -2.75% against the cap-weighted index's -2.91%, which means the decline "
+             "was broad rather than concentrated in the largest names.")
+    weak = ("Gold's 60-session correlation with the dollar index, at -0.16, is in our "
+            "reading too weak to call the usual inverse pairing between the two.")
+    found = {f.check for f in claims.verify({"equities": broad, "correlation": weak}, facts)}
+    assert not found & {"breadth", "usual_relationship"}
+    # Said as fact, both still fail.
+    narrow = "The decline was concentrated in the largest names, a narrow market."
+    usual = "Gold fell as the dollar rose, the usual inverse pairing at work."
+    found = {f.check for f in claims.verify({"equities": narrow, "correlation": usual}, facts)}
+    assert {"breadth", "usual_relationship"} <= found
+
+
+def test_the_dollar_gaining_against_every_currency_means_they_fell():
+    from verifiers import claims
+    moves = {"JPY": -0.38, "CAD": -0.83, "GBP": -1.15, "EUR": -1.22, "AUD": -1.48,
+             "CHF": -1.50, "NZD": -1.51}
+    facts = {"date": "2026-12-10", "fx_analysis": {"strength_vs_usd": {"d1": [
+        {"currency": c, "vs_usd": v} for c, v in moves.items()]}}}
+    ok = ("The dollar index rose 0.97% to 105.67 and gained against every G10 currency "
+          "in the pack.")
+    bad = "Every G10 currency rose against the dollar."
+    assert [f for f in claims.verify({"fx": ok}, facts) if f.check == "universal"] == []
+    assert [f.check for f in claims.verify({"fx": bad}, facts)].count("universal") == 1

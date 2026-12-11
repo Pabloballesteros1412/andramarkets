@@ -1283,11 +1283,16 @@ def universals(section, sentence, facts, ctx) -> list[Failure]:
         members = _members(group, m, section, sentence, facts, ctx)
         if len(members) < 2:
             break
-        wrong = {k: v for k, v in members.items() if (v <= 0 if up else v >= 0)}
+        # "The dollar gained against every G10 currency": the currencies fell.
+        # The 10 December 2026 note was held back on it.
+        rising = up
+        if group == "currencies" and re.search(r"\bagainst\s+$", sentence[:m.start()], re.I):
+            rising = not up
+        wrong = {k: v for k, v in members.items() if (v <= 0 if rising else v >= 0)}
         if wrong:
             out.append(Failure(
                 CLAIMS, "universal",
-                f"The note says every member of the group {'rose' if up else 'fell'}; "
+                f"The note says every member of the group {'rose' if rising else 'fell'}; "
                 f"{len(wrong)} of {len(members)} did not: "
                 + ", ".join(f"{k} {v:+.2f}" for k, v in list(wrong.items())[:6]) + ".",
                 section, sentence,
@@ -1330,6 +1335,8 @@ _NARROW = re.compile(
     r"|\bconcentrated (?:in|among) (?:a (?:few|handful)|mega-?caps?|large-?caps?|the (?:biggest|"
     r"largest))|\bmega-?caps?[- ]led\b|\bled by (?:a (?:few|handful)|mega-?caps?|"
     r"large caps?)\b|\bmega-?cap names doing the heavy lifting\b", re.I)
+_DENIED_BEFORE = re.compile(r"\b(?:not|rather than|instead of|than|nor|neither|hardly|"
+                            r"no longer)\s+(?:\w+\s+){0,2}$", re.I)
 # "Narrow" is about breadth only next to what it qualifies.
 _BREADTH_CONTEXT = re.compile(r"\b(?:advance|gains?|rally|leadership|breadth|market|"
                               r"participation|move|tape|stocks|equities)\b", re.I)
@@ -1341,6 +1348,10 @@ def breadth(section, sentence, facts, ctx) -> list[Failure]:
     the month when the sentence speaks of it)."""
     m = _NARROW.search(sentence)
     if not m or not _BREADTH_CONTEXT.search(sentence):
+        return []
+    # "broad rather than concentrated in the largest names" says the
+    # opposite: the 10 December 2026 note was held on it.
+    if _DENIED_BEFORE.search(sentence[:m.start()]):
         return []
     rows = rows_by_key(facts)
     rsp, spx = rows.get("rsp"), rows.get("spx")
@@ -1804,6 +1815,11 @@ _ASSET_PAIR = ((re.compile(r"\bbitcoin\b|\bBTC\b|\bcrypto\w*|\bdigital assets?\b
                 "Bitcoin vs S&P 500"),
                (re.compile(r"\bgold\b", re.I), "Gold vs Dollar index"))
 USUAL_MIN = 0.3
+# "too weak to call the usual inverse pairing", "cannot be read as that
+# relationship": the sentence says there is none. The 10 December 2026 note
+# was held on it with gold's correlation at -0.16.
+_NO_USUAL = re.compile(r"\b(?:too weak|too loose|no|not|cannot|can't|isn't|is not|"
+                       r"without|lacks?|absent)\b", re.I)
 
 
 def usual_relationship(section, sentence, facts, ctx) -> list[Failure]:
@@ -1823,6 +1839,8 @@ def usual_relationship(section, sentence, facts, ctx) -> list[Failure]:
         if c is None:
             why = "the fact pack has no correlation for it"
         elif abs(c) < USUAL_MIN:
+            if _NO_USUAL.search(sentence[max(0, m.start() - 40):m.start()]):
+                continue
             why = f"its 60-session correlation is {c:+.2f}: there is no usual relationship"
         elif re.search(r"\binverse\b|\bnegative\b", sentence, re.I) and c > 0:
             why = f"its 60-session correlation is {c:+.2f}, not inverse"
