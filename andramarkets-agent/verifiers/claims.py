@@ -518,6 +518,9 @@ def _table(field: str, key: str, facts: dict, ctx, world: bool, regional: bool,
             and (not indices or _BLOCK_OF.get(k) in EQUITY_BLOCKS)}
 
 
+_ORDINAL_BEFORE = re.compile(r"\b(second|third|fourth|fifth|2nd|3rd|4th|5th)[- ]+$", re.I)
+
+
 def rankings(section, sentence, facts, ctx) -> list[Failure]:
     out, found, figs = [], instruments(sentence), figures(sentence)
     world, regional = bool(_GLOBAL.search(sentence)), bool(_REGIONAL.search(sentence))
@@ -646,10 +649,17 @@ def rankings(section, sentence, facts, ctx) -> list[Failure]:
         if field == "spx_correlation_60d" and m.group("min"):
             largest = False
         rank = _rank(ranked, key, largest)
-        if rank != 1:
+        # "the second worst in the group": the rank the sentence gives it.
+        # The 10 December 2026 note was held on "the SMI ... the second worst,
+        # behind OMX Stockholm 30", which was true.
+        said = _ORDINAL_BEFORE.search(sentence[:m.start()])
+        want = (_ORD.get(said.group(1).lower()) or int(re.sub(r"\D", "", said.group(1)))
+                if said else 1)
+        if rank != want:
             first = sorted(ranked, key=lambda k: ranked[k], reverse=largest)[0]
             label = lambda k: ctx["rows"].get(k, {}).get("name") or ctx["tech"].get(k, {}).get("name", k)  # noqa: E731
-            fail(key, f"{label(key)} is called the {m.group(0)} on {field}; it is "
+            called = f"{said.group(0).strip()} {m.group(0)}" if said else m.group(0)
+            fail(key, f"{label(key)} is called the {called} on {field}; it is "
                  f"{_ordinal(rank)} of {len(table)}, behind {label(first)}.",
                  f"{label(first)} {field} = {table[first]}, {label(key)} = {value}",
                  m.group(0))
