@@ -287,3 +287,36 @@ def test_crude_is_read_again_once_settled_and_nothing_else(monkeypatch):
     assert order == ["settled"] and calls[1] == ["brent", "wti"]
     assert mf.raw.at[days[1], "brent"] == 89.70
     assert mf.raw.at[days[1], "nky"] == 59354.99
+
+
+# At 19:07 New York on 11 December 2026 ICE had settled the session (WTI
+# 77.20, Brent 84.77) but the vendor still gave the last trade (76.95, 84.49),
+# and the cross-check held the note on a change 0.31 points away.
+def test_crude_goes_out_on_the_settlement_once_ice_has_it():
+    days = pd.to_datetime(["2026-12-09", "2026-12-10", "2026-12-11"])
+    df = pd.DataFrame({"wti": [82.01, 81.91, 76.95], "brent": [89.70, 90.18, 84.49],
+                       "gold": [1.0, 2.0, 3.0]}, index=days)
+    df.attrs["contracts"] = {
+        "wti": {"symbol": "CLF27", "last": 76.95, "prev": 81.91},
+        "brent": {"symbol": "BZG27", "last": 84.49, "prev": 90.18}}
+    settled = {"CLF27": {"settle": 77.20, "prev": 81.91},
+               "BZG27": {"settle": 84.77, "prev": 90.18}}
+    data._on_settlement(df, settled, dt.date(2026, 12, 11))
+    assert df["wti"].tolist() == [82.01, 81.91, 77.20]
+    assert df["brent"].tolist() == [89.70, 90.18, 84.77]
+    assert df.attrs["contracts"]["wti"] == {"symbol": "CLF27", "last": 77.20, "prev": 81.91}
+    assert df["gold"].tolist() == [1.0, 2.0, 3.0]
+    _, detail = _settlement(_pack(84.77, 90.18), settled)
+    assert detail["brent"]["status"] == "passed"
+
+
+def test_a_close_far_from_the_settlement_is_left_for_the_cross_check():
+    days = pd.to_datetime(["2026-12-10", "2026-12-11"])
+    df = pd.DataFrame({"wti": [81.91, 70.00]}, index=days)
+    df.attrs["contracts"] = {"wti": {"symbol": "CLF27", "last": 70.00, "prev": 81.91}}
+    data._on_settlement(df, {"CLF27": {"settle": 77.20, "prev": 81.91}}, dt.date(2026, 12, 11))
+    assert df["wti"].tolist() == [81.91, 70.00]
+    # nothing to do without a settlement, or before the session's row
+    data._on_settlement(df, None, dt.date(2026, 12, 11))
+    data._on_settlement(df, {"CLF27": {"settle": 77.20, "prev": 81.91}}, dt.date(2026, 12, 12))
+    assert df["wti"].tolist() == [81.91, 70.00]
