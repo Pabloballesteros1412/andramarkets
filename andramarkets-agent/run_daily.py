@@ -216,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
             settled = settlements.wait(date)
             log.info("Exchange settlements: %s in %.1f s.",
                      "read" if settled else "NOT READ", time.monotonic() - t_s)
+            return settled
         from andra.data import load
         mf = load(date, settle=None if replay else settle)
         if replay and args.replay_data == "history":

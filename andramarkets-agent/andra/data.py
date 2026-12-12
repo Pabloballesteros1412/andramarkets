@@ -553,10 +553,11 @@ def load(asof: dt.date | None = None, settle=None) -> MarketFrame:
             log.error("Provider %s failed outright: %s", src, e)
 
     if settle is not None:
-        settle()
+        settled = settle()
         crude = [i for i in all_instruments()
                  if i.src == "yahoo" and futures.root_of(i.ticker) in CRUDE_ROOTS]
         df = _yahoo(crude, start, asof)
+        _on_settlement(df, settled, asof)
         frames = [f.drop(columns=list(df.columns), errors="ignore") for f in frames] + [df]
         for d, attr in ((times, "times"), (contracts, "contracts"), (retrieved, "retrieved")):
             d.update(df.attrs.get(attr, {}))
@@ -612,6 +613,38 @@ def load(asof: dt.date | None = None, settle=None) -> MarketFrame:
 
 # The futures whose settlement the run waits for (andra/settlements.py).
 CRUDE_ROOTS = ("BZ", "CL")
+
+
+def _on_settlement(df: pd.DataFrame, settled: dict | None, asof: dt.date) -> None:
+    """Brent and WTI on the exchange's settlement once ICE has published it.
+
+    The vendor does not always move its close to the settlement: at 19:07
+    New York on 11 December 2026 it still gave the last trade (WTI 76.95,
+    Brent 84.49) while ICE had settled the same contracts at 77.20 and 84.77,
+    and the cross-check held the note on a change 0.31 points from the
+    settlement (limit 0.3). A close within LEVEL_TOL percent of the
+    settlement of the same contract is that contract's last trade, and the
+    settlement replaces it, with the settlement of the session before as
+    prev. A close further away is left as read, so the cross-check still
+    holds a vendor print that is wrong."""
+    from andra.settlements import LEVEL_TOL
+    day = pd.Timestamp(asof)
+    for key, c in (df.attrs.get("contracts") or {}).items():
+        got = (settled or {}).get(c.get("symbol"))
+        s = df[key].dropna() if key in df.columns else pd.Series(dtype=float)
+        if not got or len(s) < 2 or s.index[-1] != day:
+            continue
+        if abs(s.iloc[-1] / got["settle"] - 1) * 100 > LEVEL_TOL:
+            log.warning("%s: close %.2f is more than %.1f%% from the settlement of %s "
+                        "(%.2f): left as read.", key, s.iloc[-1], LEVEL_TOL,
+                        c["symbol"], got["settle"])
+            continue
+        if s.iloc[-1] != got["settle"] or s.iloc[-2] != got["prev"]:
+            log.info("%s: on the settlement of %s, %.2f (prev %.2f), in place of "
+                     "%.2f (prev %.2f).", key, c["symbol"], got["settle"], got["prev"],
+                     s.iloc[-1], s.iloc[-2])
+        df.loc[day, key], df.loc[s.index[-2], key] = got["settle"], got["prev"]
+        c.update(last=got["settle"], prev=got["prev"])
 
 
 def _stale(raw: pd.DataFrame, asof: dt.date) -> list[str]:
