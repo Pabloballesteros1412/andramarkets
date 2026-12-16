@@ -15,8 +15,10 @@ nothing.
 WTI and Brent are quoted on the exchange's reference contract
 (andra/futures.py) and checked against the exchange's own settlement of that
 contract (andra/settlements.py), a source independent of the vendor: more
-than 0.5% apart on the close, or 0.3 points on the change, holds the note;
-so does a settlement that cannot be read.
+than 0.5% apart on the close, or 0.3 points on the change, holds the note.
+A settlement that cannot be read (ICE refused the runner with 403 Forbidden
+on 15 December 2026, and no note went out) does not: crude goes out on the
+vendor's close, marked unchecked in the verification report.
 
 And three checks that need no second source: WTI against Brent, the long
 Treasury ETFs against the 10-year yield, and each change against its own
@@ -129,8 +131,9 @@ def settlement(facts: dict, settled: dict | None) -> tuple[list[Failure], dict]:
     """WTI and Brent against the exchange's own settlement of the same
     contract (andra/settlements.py): more than LEVEL_TOL percent apart on the
     close, or CHANGE_TOL points on the session change, and the series is
-    suspect. A settlement that could not be read holds the note as well:
-    crude is not published unchecked."""
+    suspect, as is a row with no reference contract. A settlement that could
+    not be read, or a contract ICE has not settled, is a warning: crude goes
+    out unchecked, marked so in detail."""
     rows, calc, out, detail = rows_by_key(facts), facts.get("calc") or {}, [], {}
     for key in CONTRACT_KEYS:
         r = rows.get(key)
@@ -143,13 +146,17 @@ def settlement(facts: dict, settled: dict | None) -> tuple[list[Failure], dict]:
             why = ("no reference contract" if not code else
                    "the exchange's settlements could not be read" if not settled else
                    f"the exchange has no settlement for {code}")
-            detail[key] = {"status": "suspect", "contract": code, "reason": why}
+            # No reference contract is a fault of the pack and holds the note;
+            # ICE not answering, or not having settled, is not.
+            held = not code
+            detail[key] = {"status": "suspect" if held else "unchecked",
+                           "contract": code, "reason": why}
             out.append(Failure(
                 CROSS_SOURCE, "settlement",
                 f"{r['name']}: {why}, so the close has not been checked against "
                 f"a second source.", section=where,
                 expected="the exchange's settlement of the reference contract",
-                found=why, series=key, severity="suspect"))
+                found=why, series=key, severity="suspect" if held else "warn"))
             continue
         s_chg = (got["settle"] / got["prev"] - 1) * 100
         level = abs(exact["last"] / got["settle"] - 1) * 100

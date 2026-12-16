@@ -88,8 +88,9 @@ def _get(url: str) -> str:
 
 def fetch(day: dt.date, get=_get) -> dict[str, dict] | None:
     """The settlements of `day` for Brent and WTI, by contract code (BZG27,
-    CLF27). None when ICE could not be read. A contract whose session is not
-    published yet is left out, so the check holds it."""
+    CLF27). None when ICE could not be read (on 15 December 2026 it answered
+    the runner with 403 Forbidden all evening). A contract whose session is
+    not published yet is left out."""
     out = {}
     for root, query in PRODUCTS.items():
         try:
@@ -101,20 +102,22 @@ def fetch(day: dt.date, get=_get) -> dict[str, dict] | None:
         except Exception as e:  # noqa: BLE001
             log.warning("Exchange settlements for %s not read: %s", root, e)
             return None
-    return out or None
+    return out
 
 
 def wait(day: dt.date, fetch_=None, now=None, sleep=time.sleep) -> dict | None:
     """fetch(day), asked again every PAUSE seconds until it holds the
     settlement of both reference contracts (Brent and WTI, andra/futures.py)
-    or it is DEADLINE in New York on or after `day`. Returns the last reply;
-    the cross-check holds the note if a contract is still missing."""
+    or it is DEADLINE in New York on or after `day`. Returns the last reply.
+    When ICE cannot be read at all (None) it returns at once: a refusal is
+    not a session that has not settled yet, and on 15 December 2026 the run
+    asked a refusing ICE for 100 minutes."""
     fetch_ = fetch_ or fetch
     now = now or (lambda: dt.datetime.now(ZoneInfo("America/New_York")))
     wanted = {futures.reference(root, day) for root in PRODUCTS}
     while True:
         got = fetch_(day)
-        if got and wanted <= set(got):
+        if got is None or wanted <= set(got):
             return got
         t = now()
         if (t.date(), t.time()) >= (day, DEADLINE):

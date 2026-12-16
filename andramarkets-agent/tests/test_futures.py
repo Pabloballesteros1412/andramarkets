@@ -180,7 +180,7 @@ def test_ice_settlements_are_read_by_contract():
 def test_a_session_ice_has_not_published_is_left_out():
     from andra import settlements
     assert settlements.parse(ICE_FEB, dt.date(2026, 12, 4)) is None
-    assert settlements.fetch(dt.date(2026, 12, 4), get=_ice) is None
+    assert settlements.fetch(dt.date(2026, 12, 4), get=_ice) == {}
 
     def down(url):
         raise OSError("HTTP Error 403: Forbidden")
@@ -215,11 +215,16 @@ def test_crude_against_the_settlement(last, prev, held):
     assert all(f.severity == "suspect" for f in failures)
 
 
-def test_crude_is_held_when_the_settlement_cannot_be_read():
+# 15 December 2026: ICE answered the runner with 403 Forbidden all evening
+# and the note was held. Crude now goes out unchecked, with a warning.
+def test_crude_goes_out_unchecked_when_the_settlement_cannot_be_read():
     failures, detail = _settlement(_pack(92.94, 95.33), None)
-    assert failures and detail["brent"]["status"] == "suspect"
+    assert [f.severity for f in failures] == ["warn"]
+    assert detail["brent"]["status"] == "unchecked"
     failures, _ = _settlement(_pack(92.94, 95.33, contract="BZH27"), SETTLED)
-    assert failures                     # no settlement for that contract
+    assert [f.severity for f in failures] == ["warn"]   # no settlement for that contract
+    import verifiers
+    assert verifiers.blocking(failures) == []           # the note goes out
 
 
 # ICE published the settlements of 9 December 2026 between 18:22 and 19:02
@@ -232,7 +237,7 @@ def test_the_run_waits_for_the_sessions_settlements():
     day = dt.date(2026, 12, 9)
     both = {"BZG27": {"settle": 89.70, "prev": 90.75},
             "CLF27": {"settle": 82.01, "prev": 82.29}}
-    replies = [None, {"CLF27": both["CLF27"]}, both]
+    replies = [{}, {"CLF27": both["CLF27"]}, both]
     clock = [dt.datetime(2026, 12, 9, 18, 13, tzinfo=ny)]
     slept = []
 
@@ -252,9 +257,12 @@ def test_the_wait_stops_at_the_deadline():
 
     def sleep(s):
         clock[0] += dt.timedelta(seconds=s)
-    got = settlements.wait(dt.date(2026, 12, 9), fetch_=lambda d: None,
+    got = settlements.wait(dt.date(2026, 12, 9), fetch_=lambda d: {},
                            now=lambda: clock[0], sleep=sleep)
-    assert got is None and clock[0].hour == 20
+    assert got == {} and clock[0].hour == 20
+    # ICE refusing the runner: no wait at all
+    assert settlements.wait(dt.date(2026, 12, 15), fetch_=lambda d: None,
+                            now=lambda: clock[0], sleep=lambda s: 1 / 0) is None
     # a past session already settled: no wait
     assert settlements.wait(dt.date(2026, 12, 3), fetch_=lambda d: {"BZG27": 1, "CLF27": 1},
                             sleep=lambda s: 1 / 0) == {"BZG27": 1, "CLF27": 1}

@@ -655,8 +655,9 @@ def methodology(mf: MarketFrame | None = None) -> dict:
             "cross_check": f"WTI and Brent against the exchange's own published "
                            f"settlement of the same contract: more than "
                            f"{LEVEL_TOL}% (level) or {CHANGE_TOL} points (change) "
-                           f"apart, or a settlement that cannot be read, holds "
-                           f"the note",
+                           f"apart holds the note; when the settlement cannot be "
+                           f"read, crude is the vendor's close, not checked "
+                           f"against it",
         },
         "regional_averages": {
             "formula": "simple unweighted mean of the session change (%) of the "
