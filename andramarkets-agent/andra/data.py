@@ -126,12 +126,16 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
     root = futures.root_of(ins.ticker)
     if root:
         s, contract = _on_reference(ins.key, root, s, end)
-    if ((ins.ticker in HOURLY_CLOSE or ins.ticker.endswith("-USD"))
+    if ((ins.ticker in HOURLY_CLOSE or ins.ticker in US_HOURLY_CLOSE
+            or ins.ticker.endswith("-USD"))
             and pd.isna(s.get(pd.Timestamp(end)))):
         close = _hourly_close(t, end)
         if close is not None:
             s.loc[pd.Timestamp(end)] = close
             s = s.sort_index()
+            if ins.ticker in US_HOURLY_CLOSE:
+                log.warning("%s: no daily close for %s; the last hourly bar is "
+                            "used (%.2f).", ins.ticker, end, close)
     return s, stamp, contract
 
 
@@ -143,6 +147,16 @@ def _yahoo_one(ins: Instrument, start: dt.date, end: dt.date):
 # indices and 0.2% for digital assets over three months); for Wellington,
 # Seoul, Tokyo, Taipei or Singapore it does not, so they are left as they are.
 HOURLY_CLOSE = {"^AXJO", "^HSI", "^JKSE", "^KLSE", "^BSESN"}
+
+# On 15 and 16 December 2026 Yahoo had no daily bar for the S&P 500, the Dow
+# or the VIX until the next morning, and even its chart metadata still gave
+# the close of the day before, so the note was held both evenings. The
+# day's hourly bars were there. Over the six months to December 2026 the
+# last hourly bar's close was within 0.01% of the official close at the
+# median and 0.06% at the 95th percentile (VIX 0.04% and 0.13%; at most
+# 0.22%, VIX 0.36%, Nasdaq 100 0.55% on one day). The ETF cross-check
+# (verifiers/crosscheck.py) still compares each with its fund.
+US_HOURLY_CLOSE = {"^GSPC", "^DJI", "^NDX", "^RUT", "^VIX"}
 
 
 def _hourly_close(t, day: dt.date) -> float | None:
