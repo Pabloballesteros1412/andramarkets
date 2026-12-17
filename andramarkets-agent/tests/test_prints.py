@@ -172,6 +172,19 @@ def test_a_day_with_no_hourly_bars_stays_empty(monkeypatch):
     assert s.index[-1] == pd.Timestamp("2026-12-01")
 
 
+
+SPX = next(i for i in all_instruments() if i.key == "spx")
+
+
+def test_a_us_index_with_no_daily_bar_is_read_from_the_last_hourly_bar(monkeypatch):
+    # 16 December 2026 at 19:11 New York: no daily bar for the S&P 500 yet.
+    fake_hourly(monkeypatch, {"2026-12-14": 6984.58, "2026-12-15": 6893.46},
+                {"2026-12-16 14:30": 6950.1, "2026-12-16 15:30": 6969.9},
+                "America/New_York")
+    s, _, _ = data._yahoo_one(SPX, dt.date(2026, 11, 1), dt.date(2026, 12, 16))
+    assert s.loc["2026-12-16"] == 6969.9
+    assert s.loc["2026-12-15"] == 6893.46
+
 TREASURY_FILES = {
     "yield": "<G_NEW_DATE><BID_CURVE_DATE>01-DEC-26</BID_CURVE_DATE><BC_2YEAR>4.84"
              "</BC_2YEAR><BC_10YEAR>5.06</BC_10YEAR></G_NEW_DATE><G_NEW_DATE>"

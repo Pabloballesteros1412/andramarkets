@@ -659,6 +659,11 @@ def methodology(mf: MarketFrame | None = None) -> dict:
                            f"read, crude is the vendor's close, not checked "
                            f"against it",
         },
+        "us_index_close": "when the vendor has no daily close for the S&P 500, "
+                          "Dow, Nasdaq 100, Russell 2000 or VIX, the close of "
+                          "the session's last hourly bar is used: within 0.06% "
+                          "of the official close at the 95th percentile over six "
+                          "months",
         "regional_averages": {
             "formula": "simple unweighted mean of the session change (%) of the "
                        "region's indices that printed for the session",
