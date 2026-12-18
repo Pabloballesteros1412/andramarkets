@@ -1,0 +1,2689 @@
+{
+ "date": "2026-12-17",
+ "us_equity": [
+  {
+   "key": "spx",
+   "name": "S&P 500",
+   "last": 7196.6,
+   "prev": 6974.08,
+   "prev_as_of": "2026-12-16",
+   "chg": 3.19,
+   "ytd": 4.93,
+   "high52": 7818.93,
+   "low52": 6343.72,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:04:54-05:00",
+   "retrieved_at": "2026-12-17T23:24:47Z",
+   "prev_basis": "revision: the export of 2026-12-16 published 6969.9 for 2026-12-16; the source now gives 6974.080078",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ndx",
+   "name": "Nasdaq 100",
+   "last": 27406.29,
+   "prev": 26252.68,
+   "prev_as_of": "2026-12-16",
+   "chg": 4.39,
+   "ytd": 8.73,
+   "high52": 31224.47,
+   "low52": 22953.38,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:15:59-05:00",
+   "retrieved_at": "2026-12-17T23:24:47Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "dji",
+   "name": "Dow Jones Industrial",
+   "last": 48973.79,
+   "prev": 47916.42,
+   "prev_as_of": "2026-12-16",
+   "chg": 2.21,
+   "ytd": 1.22,
+   "high52": 54349.12,
+   "low52": 45166.64,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:04:58-05:00",
+   "retrieved_at": "2026-12-17T23:24:47Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "rut",
+   "name": "Russell 2000",
+   "last": 2667.86,
+   "prev": 2606.77,
+   "prev_as_of": "2026-12-16",
+   "chg": 2.34,
+   "ytd": 6.36,
+   "high52": 3068.42,
+   "low52": 2414.01,
+   "date": "2026-12-17",
+   "time": "2026-12-17T16:30:07-05:00",
+   "retrieved_at": "2026-12-17T23:24:47Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "mid",
+   "name": "S&P MidCap 400",
+   "last": 3533.62,
+   "prev": 3476.05,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.66,
+   "ytd": 5.5,
+   "high52": 3926.98,
+   "low52": 3283.73,
+   "date": "2026-12-17",
+   "time": "2026-12-17T16:03:15-05:00",
+   "retrieved_at": "2026-12-17T23:24:47Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "nya",
+   "name": "NYSE Composite",
+   "last": 23028.57,
+   "prev": 22607.74,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.86,
+   "ytd": 3.57,
+   "high52": 24821.68,
+   "low52": 21581.65,
+   "date": "2026-12-17",
+   "time": "2026-12-17T16:04:30-05:00",
+   "retrieved_at": "2026-12-17T23:24:47Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  }
+ ],
+ "europe": [
+  {
+   "key": "sx5e",
+   "name": "EURO STOXX 50",
+   "last": 6051.28,
+   "prev": 5948.72,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.72,
+   "ytd": 2.15,
+   "high52": 6551.22,
+   "low52": 5501.28,
+   "date": "2026-12-17",
+   "time": "2026-12-17T18:00:00+01:00",
+   "retrieved_at": "2026-12-17T23:24:48Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "dax",
+   "name": "DAX 40",
+   "last": 25175.51,
+   "prev": 24823.37,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.42,
+   "ytd": 2.59,
+   "high52": 26771.88,
+   "low52": 22300.75,
+   "date": "2026-12-17",
+   "time": "2026-12-17T18:00:00+01:00",
+   "retrieved_at": "2026-12-17T23:24:48Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "cac",
+   "name": "CAC 40",
+   "last": 8074.45,
+   "prev": 8012.95,
+   "prev_as_of": "2026-12-16",
+   "chg": 0.77,
+   "ytd": -1.47,
+   "high52": 8726.03,
+   "low52": 7665.62,
+   "date": "2026-12-17",
+   "time": "2026-12-17T18:05:02+01:00",
+   "retrieved_at": "2026-12-17T23:24:48Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ftse",
+   "name": "FTSE 100",
+   "last": 10596.25,
+   "prev": 10496.6,
+   "prev_as_of": "2026-12-16",
+   "chg": 0.95,
+   "ytd": 6.48,
+   "high52": 10978.2,
+   "low52": 9866.0,
+   "date": "2026-12-17",
+   "time": "2026-12-17T16:35:29+00:00",
+   "retrieved_at": "2026-12-17T23:24:48Z",
+   "prev_basis": "revision: the export of 2026-12-16 published 10496.61 for 2026-12-16; the source now gives 10496.599609",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ibex",
+   "name": "IBEX 35",
+   "last": 18838.2,
+   "prev": 18643.8,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.04,
+   "ytd": 7.69,
+   "high52": 20213.6,
+   "low52": 16714.0,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:35:30+01:00",
+   "retrieved_at": "2026-12-17T23:24:48Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "mib",
+   "name": "FTSE MIB",
+   "last": 49244.13,
+   "prev": 48261.0,
+   "prev_as_of": "2026-12-16",
+   "chg": 2.04,
+   "ytd": 8.53,
+   "high52": 53717.0,
+   "low52": 42841.0,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:35:29+01:00",
+   "retrieved_at": "2026-12-17T23:24:48Z",
+   "prev_basis": "revision: the export of 2026-12-16 published 48261.02 for 2026-12-16; the source now gives 48261.0",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "smi",
+   "name": "SMI",
+   "last": 14667.93,
+   "prev": 14643.61,
+   "prev_as_of": "2026-12-16",
+   "chg": 0.17,
+   "ytd": 10.72,
+   "high52": 15192.58,
+   "low52": 12320.99,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:30:04+01:00",
+   "retrieved_at": "2026-12-17T23:24:48Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "aex",
+   "name": "AEX",
+   "last": 1102.0,
+   "prev": 1084.22,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.64,
+   "ytd": 13.89,
+   "high52": 1145.14,
+   "low52": 941.37,
+   "date": "2026-12-17",
+   "time": "2026-12-17T18:05:02+01:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "stoxx600",
+   "name": "STOXX Europe 600",
+   "last": 636.55,
+   "prev": 629.03,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.2,
+   "ytd": 5.78,
+   "high52": 664.14,
+   "low52": 573.28,
+   "date": "2026-12-17",
+   "time": "2026-12-17T18:00:00+01:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "omx",
+   "name": "OMX Stockholm 30",
+   "last": 3245.44,
+   "prev": 3210.96,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.07,
+   "ytd": 12.64,
+   "high52": 3362.48,
+   "low52": 2794.95,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:35:00+01:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "bel20",
+   "name": "BEL 20",
+   "last": 6033.39,
+   "prev": 6023.43,
+   "prev_as_of": "2026-12-16",
+   "chg": 0.17,
+   "ytd": 18.01,
+   "high52": 6291.42,
+   "low52": 4916.79,
+   "date": "2026-12-17",
+   "time": "2026-12-17T18:05:02+01:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  }
+ ],
+ "apac": [
+  {
+   "key": "nky",
+   "name": "Nikkei 225",
+   "last": 59765.96,
+   "prev": 58033.11,
+   "prev_as_of": "2026-12-16",
+   "chg": 2.99,
+   "ytd": 15.31,
+   "high52": 72366.34,
+   "low52": 49001.5,
+   "date": "2026-12-17",
+   "time": "2026-12-17T15:45:03+09:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "hsi",
+   "name": "Hang Seng",
+   "last": 21872.67,
+   "prev": 21956.81,
+   "prev_as_of": "2026-12-16",
+   "chg": -0.38,
+   "ytd": -16.96,
+   "high52": 27968.09,
+   "low52": 21872.67,
+   "date": "2026-12-17",
+   "time": "2026-12-17T16:09:34+08:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "shcomp",
+   "name": "Shanghai Composite",
+   "last": 3616.04,
+   "prev": 3622.14,
+   "prev_as_of": "2026-12-16",
+   "chg": -0.17,
+   "ytd": -10.13,
+   "high52": 4242.57,
+   "low52": 3476.47,
+   "date": "2026-12-17",
+   "time": "2026-12-17T15:00:24+08:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "kospi",
+   "name": "KOSPI",
+   "last": 5153.66,
+   "prev": 5039.69,
+   "prev_as_of": "2026-12-16",
+   "chg": 2.26,
+   "ytd": 19.58,
+   "high52": 9114.55,
+   "low52": 3994.51,
+   "date": "2026-12-17",
+   "time": "2026-12-17T20:05:40+09:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "sensex",
+   "name": "SENSEX",
+   "last": 83527.41,
+   "prev": 83537.32,
+   "prev_as_of": "2026-12-16",
+   "chg": -0.01,
+   "ytd": -1.95,
+   "high52": 85762.01,
+   "low52": 71593.24,
+   "date": "2026-12-17",
+   "time": "2026-12-17T15:42:20+05:30",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "prev_basis": "revision: the export of 2026-12-16 published 83528.36 for 2026-12-16; the source now gives 83537.320312",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "nifty",
+   "name": "Nifty 50",
+   "last": 25660.25,
+   "prev": 25666.7,
+   "prev_as_of": "2026-12-16",
+   "chg": -0.03,
+   "ytd": -1.86,
+   "high52": 26328.55,
+   "low52": 22231.8,
+   "date": "2026-12-17",
+   "time": "2026-12-17T15:41:07+05:30",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "asx",
+   "name": "ASX 200",
+   "last": 8724.4,
+   "prev": 8721.8,
+   "prev_as_of": "2026-12-16",
+   "chg": 0.03,
+   "ytd": -0.04,
+   "high52": 9271.6,
+   "low52": 8365.9,
+   "date": "2026-12-17",
+   "time": null,
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "date_only",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "twii",
+   "name": "TAIEX",
+   "last": 38267.23,
+   "prev": 36866.52,
+   "prev_as_of": "2026-12-16",
+   "chg": 3.8,
+   "ytd": 30.38,
+   "high52": 49822.55,
+   "low52": 27468.53,
+   "date": "2026-12-17",
+   "time": "2026-12-17T13:33:15+08:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "sti",
+   "name": "Straits Times",
+   "last": 4687.85,
+   "prev": 4754.8,
+   "prev_as_of": "2026-12-16",
+   "chg": -1.41,
+   "ytd": 0.68,
+   "high52": 5801.96,
+   "low52": 4569.78,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:20:00+08:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "jkse",
+   "name": "Jakarta Composite",
+   "last": 5061.28,
+   "prev": 5076.0,
+   "prev_as_of": "2026-12-16",
+   "chg": -0.29,
+   "ytd": -42.14,
+   "high52": 9134.7,
+   "low52": 4904.29,
+   "date": "2026-12-17",
+   "time": "2026-12-17T16:00:03+07:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "prev_basis": "revision: the export of 2026-12-16 published 5076.01 for 2026-12-16; the source now gives 5076.004883",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "klci",
+   "name": "FTSE Bursa Malaysia KLCI",
+   "last": 1511.64,
+   "prev": 1512.68,
+   "prev_as_of": "2026-12-16",
+   "chg": -0.07,
+   "ytd": -9.47,
+   "high52": 1771.25,
+   "low52": 1511.64,
+   "date": "2026-12-17",
+   "time": "2026-12-17T16:59:45+08:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "nz50",
+   "name": "NZX 50",
+   "last": 14208.63,
+   "prev": 14197.63,
+   "prev_as_of": "2026-12-15",
+   "chg": 0.08,
+   "ytd": 4.71,
+   "high52": 14295.53,
+   "low52": 12701.75,
+   "date": "2026-12-16",
+   "time": null,
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "date_only",
+   "off_session": false,
+   "as_of": "2026-12-16",
+   "market_status": "open",
+   "data_status": "late"
+  }
+ ],
+ "americas": [
+  {
+   "key": "ibov",
+   "name": "Bovespa",
+   "last": 165026.19,
+   "prev": 163610.0,
+   "prev_as_of": "2026-12-16",
+   "chg": 0.87,
+   "ytd": 2.8,
+   "high52": 209067.0,
+   "low52": 157327.0,
+   "date": "2026-12-17",
+   "time": "2026-12-17T18:16:00-03:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "mexbol",
+   "name": "S&P/BMV IPC",
+   "last": 68198.43,
+   "prev": 67429.0,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.14,
+   "ytd": 6.33,
+   "high52": 72078.39,
+   "low52": 62528.06,
+   "date": "2026-12-17",
+   "time": "2026-12-17T15:26:32-06:00",
+   "retrieved_at": "2026-12-17T23:24:49Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "tsx",
+   "name": "S&P/TSX",
+   "last": 34530.09,
+   "prev": 34241.1,
+   "prev_as_of": "2026-12-16",
+   "chg": 0.84,
+   "ytd": 8.3,
+   "high52": 36957.6,
+   "low52": 31250.0,
+   "date": "2026-12-17",
+   "time": "2026-12-17T16:20:01-05:00",
+   "retrieved_at": "2026-12-17T23:24:50Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  }
+ ],
+ "emea": [
+  {
+   "key": "bist",
+   "name": "BIST 100",
+   "last": 10891.46,
+   "prev": 10707.8,
+   "prev_as_of": "2026-12-16",
+   "chg": 1.72,
+   "ytd": -5.28,
+   "high52": 15133.5,
+   "low52": 10655.7,
+   "date": "2026-12-17",
+   "time": "2026-12-17T18:10:11+03:00",
+   "retrieved_at": "2026-12-17T23:24:50Z",
+   "prev_basis": "revision: the export of 2026-12-16 published 10707.79 for 2026-12-16; the source now gives 10707.799805",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ta125",
+   "name": "TA-125",
+   "last": 4156.35,
+   "prev": 4134.55,
+   "prev_as_of": "2026-12-16",
+   "chg": 0.53,
+   "ytd": 11.34,
+   "high52": 4481.04,
+   "low52": 3511.2,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:24:34+02:00",
+   "retrieved_at": "2026-12-17T23:24:50Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "jse",
+   "name": "JSE All Share",
+   "last": 107358.11,
+   "prev": 107533.8,
+   "prev_as_of": "2026-12-15",
+   "chg": -0.16,
+   "ytd": -7.52,
+   "high52": 128455.7,
+   "low52": 104638.8,
+   "date": "2026-12-17",
+   "time": "2026-12-17T17:00:58+02:00",
+   "retrieved_at": "2026-12-17T23:24:50Z",
+   "time_basis": "observed",
+   "off_session": false,
+   "as_of": "2026-12-17",
+   "market_status": "open",
+   "data_status": "available"
+  }
+ ],
+ "usd_returns": [
+  {
+   "key": "sx5e",
+   "name": "EURO STOXX 50",
+   "chg_local": 1.72,
+   "ccy_chg": 0.57,
+   "chg_usd": 2.3,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "sx5e",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "stoxx600",
+   "name": "STOXX Europe 600",
+   "chg_local": 1.2,
+   "ccy_chg": 0.57,
+   "chg_usd": 1.77,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "stoxx600",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "dax",
+   "name": "DAX 40",
+   "chg_local": 1.42,
+   "ccy_chg": 0.57,
+   "chg_usd": 2.0,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "dax",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "cac",
+   "name": "CAC 40",
+   "chg_local": 0.77,
+   "ccy_chg": 0.57,
+   "chg_usd": 1.34,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "cac",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ibex",
+   "name": "IBEX 35",
+   "chg_local": 1.04,
+   "ccy_chg": 0.57,
+   "chg_usd": 1.62,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "ibex",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "mib",
+   "name": "FTSE MIB",
+   "chg_local": 2.04,
+   "ccy_chg": 0.57,
+   "chg_usd": 2.62,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "mib",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "aex",
+   "name": "AEX",
+   "chg_local": 1.64,
+   "ccy_chg": 0.57,
+   "chg_usd": 2.22,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "aex",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "bel20",
+   "name": "BEL 20",
+   "chg_local": 0.17,
+   "ccy_chg": 0.57,
+   "chg_usd": 0.74,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "bel20",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "eurusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ftse",
+   "name": "FTSE 100",
+   "chg_local": 0.95,
+   "ccy_chg": 0.27,
+   "chg_usd": 1.22,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "ftse",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "gbpusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "smi",
+   "name": "SMI",
+   "chg_local": 0.17,
+   "ccy_chg": 0.71,
+   "chg_usd": 0.88,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "smi",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdchf",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "omx",
+   "name": "OMX Stockholm 30",
+   "chg_local": 1.07,
+   "ccy_chg": 1.07,
+   "chg_usd": 2.16,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "omx",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdsek",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "nky",
+   "name": "Nikkei 225",
+   "chg_local": 2.99,
+   "ccy_chg": 0.42,
+   "chg_usd": 3.41,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "nky",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdjpy",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "hsi",
+   "name": "Hang Seng",
+   "chg_local": -0.38,
+   "ccy_chg": 0.01,
+   "chg_usd": -0.38,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "hsi",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdhkd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "shcomp",
+   "name": "Shanghai Composite",
+   "chg_local": -0.17,
+   "ccy_chg": 0.09,
+   "chg_usd": -0.08,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "shcomp",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdcny",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "kospi",
+   "name": "KOSPI",
+   "chg_local": 2.26,
+   "ccy_chg": 1.15,
+   "chg_usd": 3.43,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "kospi",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdkrw",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "sensex",
+   "name": "SENSEX",
+   "chg_local": -0.01,
+   "ccy_chg": -0.21,
+   "chg_usd": -0.22,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "sensex",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdinr",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "nifty",
+   "name": "Nifty 50",
+   "chg_local": -0.03,
+   "ccy_chg": -0.21,
+   "chg_usd": -0.23,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "nifty",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdinr",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "asx",
+   "name": "ASX 200",
+   "chg_local": 0.03,
+   "ccy_chg": 0.92,
+   "chg_usd": 0.95,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "asx",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "audusd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "twii",
+   "name": "TAIEX",
+   "chg_local": 3.8,
+   "ccy_chg": 0.01,
+   "chg_usd": 3.81,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "twii",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdtwd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "sti",
+   "name": "Straits Times",
+   "chg_local": -1.41,
+   "ccy_chg": 0.22,
+   "chg_usd": -1.19,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "sti",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdsgd",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "jkse",
+   "name": "Jakarta Composite",
+   "chg_local": -0.29,
+   "ccy_chg": 0.33,
+   "chg_usd": 0.04,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "jkse",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdidr",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "klci",
+   "name": "FTSE Bursa Malaysia KLCI",
+   "chg_local": -0.07,
+   "ccy_chg": -0.06,
+   "chg_usd": -0.13,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "klci",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdmyr",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ibov",
+   "name": "Bovespa",
+   "chg_local": 0.87,
+   "ccy_chg": 1.81,
+   "chg_usd": 2.7,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "ibov",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdbrl",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "mexbol",
+   "name": "S&P/BMV IPC",
+   "chg_local": 1.14,
+   "ccy_chg": 0.39,
+   "chg_usd": 1.53,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "mexbol",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdmxn",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "tsx",
+   "name": "S&P/TSX",
+   "chg_local": 0.84,
+   "ccy_chg": 0.28,
+   "chg_usd": 1.12,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "tsx",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdcad",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "bist",
+   "name": "BIST 100",
+   "chg_local": 1.72,
+   "ccy_chg": -0.05,
+   "chg_usd": 1.66,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "bist",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdtry",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ta125",
+   "name": "TA-125",
+   "chg_local": 0.53,
+   "ccy_chg": 1.89,
+   "chg_usd": 2.42,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "ta125",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdils",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "jse",
+   "name": "JSE All Share",
+   "chg_local": -0.16,
+   "ccy_chg": 0.37,
+   "chg_usd": 0.2,
+   "as_of": "2026-12-17",
+   "inputs": [
+    {
+     "key": "jse",
+     "as_of": "2026-12-17"
+    },
+    {
+     "key": "usdzar",
+     "as_of": "2026-12-17"
+    }
+   ],
+   "market_status": "open",
+   "data_status": "available"
+  }
+ ],
+ "technicals": [
+  {
+   "key": "spx",
+   "name": "S&P 500",
+   "last": 7196.6,
+   "as_of": "2026-12-17",
+   "ma50": 7448.3,
+   "ma200": 7377.06,
+   "vs_ma50_pct": -3.38,
+   "vs_ma200_pct": -2.45,
+   "ma50_above_ma200": true,
+   "high52": 7818.93,
+   "low52": 6343.72,
+   "from_high52_pct": -7.96,
+   "from_low52_pct": 13.44,
+   "streak_sessions": 2,
+   "prior_streak_sessions": -2,
+   "window": {
+    "ma50": {
+     "start": "2026-10-08",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-05",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-17",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ndx",
+   "name": "Nasdaq 100",
+   "last": 27406.29,
+   "as_of": "2026-12-17",
+   "ma50": 27927.43,
+   "ma200": 28225.84,
+   "vs_ma50_pct": -1.87,
+   "vs_ma200_pct": -2.9,
+   "ma50_above_ma200": false,
+   "high52": 31224.47,
+   "low52": 22953.38,
+   "from_high52_pct": -12.23,
+   "from_low52_pct": 19.4,
+   "streak_sessions": 2,
+   "prior_streak_sessions": -2,
+   "window": {
+    "ma50": {
+     "start": "2026-10-08",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-05",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-17",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "rut",
+   "name": "Russell 2000",
+   "last": 2667.86,
+   "as_of": "2026-12-17",
+   "ma50": 2748.31,
+   "ma200": 2817.63,
+   "vs_ma50_pct": -2.93,
+   "vs_ma200_pct": -5.32,
+   "ma50_above_ma200": false,
+   "high52": 3068.42,
+   "low52": 2414.01,
+   "from_high52_pct": -13.05,
+   "from_low52_pct": 10.52,
+   "streak_sessions": 2,
+   "prior_streak_sessions": -4,
+   "window": {
+    "ma50": {
+     "start": "2026-10-08",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-05",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-17",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "stoxx600",
+   "name": "STOXX Europe 600",
+   "last": 636.55,
+   "as_of": "2026-12-17",
+   "ma50": 645.3,
+   "ma200": 632.78,
+   "vs_ma50_pct": -1.36,
+   "vs_ma200_pct": 0.6,
+   "ma50_above_ma200": true,
+   "high52": 664.14,
+   "low52": 573.28,
+   "from_high52_pct": -4.15,
+   "from_low52_pct": 11.04,
+   "streak_sessions": 1,
+   "prior_streak_sessions": -5,
+   "window": {
+    "ma50": {
+     "start": "2026-10-09",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-06",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-16",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ftse",
+   "name": "FTSE 100",
+   "last": 10596.25,
+   "as_of": "2026-12-17",
+   "ma50": 10726.72,
+   "ma200": 10573.27,
+   "vs_ma50_pct": -1.22,
+   "vs_ma200_pct": 0.22,
+   "ma50_above_ma200": true,
+   "high52": 10978.2,
+   "low52": 9866.0,
+   "from_high52_pct": -3.48,
+   "from_low52_pct": 7.4,
+   "streak_sessions": 1,
+   "prior_streak_sessions": -5,
+   "window": {
+    "ma50": {
+     "start": "2026-10-09",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-06",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-19",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "nky",
+   "name": "Nikkei 225",
+   "last": 59765.96,
+   "as_of": "2026-12-17",
+   "ma50": 61716.55,
+   "ma200": 62609.93,
+   "vs_ma50_pct": -3.16,
+   "vs_ma200_pct": -4.54,
+   "ma50_above_ma200": false,
+   "high52": 72366.34,
+   "low52": 49001.5,
+   "from_high52_pct": -17.41,
+   "from_low52_pct": 21.97,
+   "streak_sessions": 1,
+   "prior_streak_sessions": -2,
+   "window": {
+    "ma50": {
+     "start": "2026-10-06",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-02-24",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-04",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "hsi",
+   "name": "Hang Seng",
+   "last": 21872.67,
+   "as_of": "2026-12-17",
+   "ma50": 23203.51,
+   "ma200": 24694.68,
+   "vs_ma50_pct": -5.74,
+   "vs_ma200_pct": -11.43,
+   "ma50_above_ma200": false,
+   "high52": 27968.09,
+   "low52": 21872.67,
+   "from_high52_pct": -21.79,
+   "from_low52_pct": 0.0,
+   "streak_sessions": -3,
+   "prior_streak_sessions": 1,
+   "window": {
+    "ma50": {
+     "start": "2026-10-08",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-02",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-10",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "shcomp",
+   "name": "Shanghai Composite",
+   "last": 3616.04,
+   "as_of": "2026-12-17",
+   "ma50": 3648.85,
+   "ma200": 3911.44,
+   "vs_ma50_pct": -0.9,
+   "vs_ma200_pct": -7.55,
+   "ma50_above_ma200": false,
+   "high52": 4242.57,
+   "low52": 3476.47,
+   "from_high52_pct": -14.77,
+   "from_low52_pct": 4.01,
+   "streak_sessions": -3,
+   "prior_streak_sessions": 1,
+   "window": {
+    "ma50": {
+     "start": "2026-10-09",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-02-26",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-04",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "nifty",
+   "name": "Nifty 50",
+   "last": 25660.25,
+   "as_of": "2026-12-17",
+   "ma50": 24444.97,
+   "ma200": 24011.16,
+   "vs_ma50_pct": 4.97,
+   "vs_ma200_pct": 6.87,
+   "ma50_above_ma200": true,
+   "high52": 26328.55,
+   "low52": 22231.8,
+   "from_high52_pct": -2.54,
+   "from_low52_pct": 15.42,
+   "streak_sessions": -3,
+   "prior_streak_sessions": 2,
+   "window": {
+    "ma50": {
+     "start": "2026-10-06",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-02-24",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-09",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "ibov",
+   "name": "Bovespa",
+   "last": 165026.19,
+   "as_of": "2026-12-17",
+   "ma50": 178878.7,
+   "ma200": 179391.78,
+   "vs_ma50_pct": -7.74,
+   "vs_ma200_pct": -8.01,
+   "ma50_above_ma200": false,
+   "high52": 209067.0,
+   "low52": 157327.0,
+   "from_high52_pct": -21.07,
+   "from_low52_pct": 4.89,
+   "streak_sessions": 2,
+   "prior_streak_sessions": -4,
+   "window": {
+    "ma50": {
+     "start": "2026-10-06",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-03",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-11",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "dxy",
+   "name": "Dollar index",
+   "last": 106.03,
+   "as_of": "2026-12-17",
+   "ma50": 103.3,
+   "ma200": 100.67,
+   "vs_ma50_pct": 2.64,
+   "vs_ma200_pct": 5.33,
+   "ma50_above_ma200": true,
+   "high52": 106.62,
+   "low52": 96.22,
+   "from_high52_pct": -0.55,
+   "from_low52_pct": 10.2,
+   "streak_sessions": -1,
+   "prior_streak_sessions": 1,
+   "window": {
+    "ma50": {
+     "start": "2026-10-08",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-05",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-17",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "gold",
+   "name": "Gold",
+   "last": 3734.6,
+   "as_of": "2026-12-17",
+   "ma50": 3903.09,
+   "ma200": 4318.54,
+   "vs_ma50_pct": -4.32,
+   "vs_ma200_pct": -13.52,
+   "ma50_above_ma200": false,
+   "high52": 5318.4,
+   "low52": 3515.4,
+   "from_high52_pct": -29.78,
+   "from_low52_pct": 6.24,
+   "streak_sessions": 1,
+   "prior_streak_sessions": -1,
+   "window": {
+    "ma50": {
+     "start": "2026-10-08",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-05",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-17",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "wti",
+   "name": "WTI crude",
+   "last": 81.51,
+   "as_of": "2026-12-17",
+   "ma50": 89.47,
+   "ma200": 89.68,
+   "vs_ma50_pct": -8.89,
+   "vs_ma200_pct": -9.11,
+   "ma50_above_ma200": false,
+   "high52": 112.95,
+   "low52": 55.94,
+   "from_high52_pct": -27.84,
+   "from_low52_pct": 45.71,
+   "streak_sessions": 2,
+   "prior_streak_sessions": -1,
+   "window": {
+    "ma50": {
+     "start": "2026-10-08",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-03-05",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2025-12-17",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  },
+  {
+   "key": "btc",
+   "name": "Bitcoin",
+   "last": 46062.04,
+   "as_of": "2026-12-17",
+   "ma50": 61482.87,
+   "ma200": 69129.64,
+   "vs_ma50_pct": -25.08,
+   "vs_ma200_pct": -33.37,
+   "ma50_above_ma200": false,
+   "high52": 86602.91,
+   "low52": 43018.34,
+   "from_high52_pct": -46.81,
+   "from_low52_pct": 7.08,
+   "streak_sessions": 1,
+   "prior_streak_sessions": -4,
+   "window": {
+    "ma50": {
+     "start": "2026-10-29",
+     "end": "2026-12-17",
+     "sessions": 50
+    },
+    "ma200": {
+     "start": "2026-06-01",
+     "end": "2026-12-17",
+     "sessions": 200
+    },
+    "range_52w": {
+     "start": "2026-04-10",
+     "end": "2026-12-17",
+     "sessions": 252
+    }
+   },
+   "market_status": "open",
+   "data_status": "available"
+  }
+ ],
+ "previous_labels": {
+  "date": "2026-12-16",
+  "labels": {
+   "curve.2s10s": "positive",
+   "curve.3m10y": "positive",
+   "curve.5s30s": "positive",
+   "curve.move_type": "broad rise, larger at the long end (bear steepening)",
+   "risk_barometer": "Neutral",
+   "technicals.btc.ma50_vs_ma200": "below",
+   "technicals.btc.streak": "down",
+   "technicals.btc.vs_ma200": "below",
+   "technicals.btc.vs_ma50": "below",
+   "technicals.dxy.ma50_vs_ma200": "above",
+   "technicals.dxy.streak": "up",
+   "technicals.dxy.vs_ma200": "above",
+   "technicals.dxy.vs_ma50": "above",
+   "technicals.ftse.ma50_vs_ma200": "above",
+   "technicals.ftse.streak": "down",
+   "technicals.ftse.vs_ma200": "below",
+   "technicals.ftse.vs_ma50": "below",
+   "technicals.gold.ma50_vs_ma200": "below",
+   "technicals.gold.streak": "down",
+   "technicals.gold.vs_ma200": "below",
+   "technicals.gold.vs_ma50": "below",
+   "technicals.hsi.ma50_vs_ma200": "below",
+   "technicals.hsi.streak": "down",
+   "technicals.hsi.vs_ma200": "below",
+   "technicals.hsi.vs_ma50": "below",
+   "technicals.ibov.ma50_vs_ma200": "above",
+   "technicals.ibov.streak": "up",
+   "technicals.ibov.vs_ma200": "below",
+   "technicals.ibov.vs_ma50": "below",
+   "technicals.ndx.ma50_vs_ma200": "below",
+   "technicals.ndx.streak": "up",
+   "technicals.ndx.vs_ma200": "below",
+   "technicals.ndx.vs_ma50": "below",
+   "technicals.nifty.ma50_vs_ma200": "above",
+   "technicals.nifty.streak": "down",
+   "technicals.nifty.vs_ma200": "above",
+   "technicals.nifty.vs_ma50": "above",
+   "technicals.nky.ma50_vs_ma200": "below",
+   "technicals.nky.streak": "down",
+   "technicals.nky.vs_ma200": "below",
+   "technicals.nky.vs_ma50": "below",
+   "technicals.rut.ma50_vs_ma200": "below",
+   "technicals.rut.streak": "up",
+   "technicals.rut.vs_ma200": "below",
+   "technicals.rut.vs_ma50": "below",
+   "technicals.shcomp.ma50_vs_ma200": "below",
+   "technicals.shcomp.streak": "down",
+   "technicals.shcomp.vs_ma200": "below",
+   "technicals.shcomp.vs_ma50": "below",
+   "technicals.spx.ma50_vs_ma200": "above",
+   "technicals.spx.streak": "up",
+   "technicals.spx.vs_ma200": "below",
+   "technicals.spx.vs_ma50": "below",
+   "technicals.stoxx600.ma50_vs_ma200": "above",
+   "technicals.stoxx600.streak": "down",
+   "technicals.stoxx600.vs_ma200": "below",
+   "technicals.stoxx600.vs_ma50": "below",
+   "technicals.wti.ma50_vs_ma200": "below",
+   "technicals.wti.streak": "up",
+   "technicals.wti.vs_ma200": "below",
+   "technicals.wti.vs_ma50": "below"
+  }
+ },
+ "series_status": {
+  "aex": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "aluminium": {
+   "market_status": "open",
+   "data_status": "late"
+  },
+  "asx": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "audusd": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "be10y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "be5y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "bel20": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "bist": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "bkln": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "bono10": {
+   "market_status": "open",
+   "data_status": "pending"
+  },
+  "brent": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "btc": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "btp10": {
+   "market_status": "open",
+   "data_status": "missing"
+  },
+  "bund10": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "cac": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "cgb10": {
+   "market_status": "open",
+   "data_status": "pending"
+  },
+  "cocoa": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "coffee": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "copper": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "corn": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "dax": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "dji": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "dxy": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "emb": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "eth": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "eurusd": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ftse": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "fwd5y5y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "gbpusd": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "gilt10": {
+   "market_status": "open",
+   "data_status": "pending"
+  },
+  "gold": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "hsi": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "hyg": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ibex": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ibov": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ief": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "iwd": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "iwf": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "jgb10": {
+   "market_status": "open",
+   "data_status": "pending"
+  },
+  "jkse": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "jnk": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "jse": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "klci": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "kospi": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "lqd": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "mexbol": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "mib": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "mid": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "move": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "mtum": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "natgas": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ndx": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "nifty": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "nky": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "nya": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "nz50": {
+   "market_status": "open",
+   "data_status": "late"
+  },
+  "oat10": {
+   "market_status": "open",
+   "data_status": "missing"
+  },
+  "omx": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "palladium": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "platinum": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "qual": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "real10y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "rsp": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "rut": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "sensex": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "shcomp": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "silver": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "skew": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "smi": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "sol": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "soybean": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "spx": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "sti": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "stoxx600": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "sugar": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "sx5e": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ta125": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "tlt": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "tsx": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "twii": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usdbrl": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usdcad": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usdchf": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usdcny": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usdinr": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usdjpy": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usdmxn": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usdtry": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "usmv": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust10y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust1m": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust1y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust20y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust2y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust30y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust3m": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust3y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust5y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust6m": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "ust7y": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "vix": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "vix3m": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "vix9d": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "vvix": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "wheat": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "wti": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xlb": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xlc": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xle": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xlf": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xli": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xlk": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xlp": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xlre": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xlu": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xlv": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xly": {
+   "market_status": "open",
+   "data_status": "available"
+  },
+  "xrp": {
+   "market_status": "open",
+   "data_status": "available"
+  }
+ },
+ "global_equities": {
+  "regions": [
+   {
+    "region": "Asia-Pacific",
+    "indices": 11,
+    "excluded": [
+     {
+      "key": "nz50",
+      "name": "NZX 50",
+      "as_of": "2026-12-16",
+      "reason": "late"
+     }
+    ],
+    "as_of": "2026-12-17",
+    "constituents": [
+     {
+      "key": "nky",
+      "name": "Nikkei 225",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "hsi",
+      "name": "Hang Seng",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "shcomp",
+      "name": "Shanghai Composite",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "kospi",
+      "name": "KOSPI",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "sensex",
+      "name": "SENSEX",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "nifty",
+      "name": "Nifty 50",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "asx",
+      "name": "ASX 200",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "twii",
+      "name": "TAIEX",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "sti",
+      "name": "Straits Times",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "jkse",
+      "name": "Jakarta Composite",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "klci",
+      "name": "FTSE Bursa Malaysia KLCI",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "nz50",
+      "name": "NZX 50",
+      "as_of": "2026-12-16",
+      "counted": false,
+      "market_status": "open",
+      "data_status": "late"
+     }
+    ],
+    "advancers": 4,
+    "decliners": 7,
+    "average_chg": 0.61,
+    "best": {
+     "name": "TAIEX",
+     "chg": 3.8
+    },
+    "worst": {
+     "name": "Straits Times",
+     "chg": -1.41
+    }
+   },
+   {
+    "region": "Europe",
+    "indices": 11,
+    "excluded": [],
+    "as_of": "2026-12-17",
+    "constituents": [
+     {
+      "key": "sx5e",
+      "name": "EURO STOXX 50",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "dax",
+      "name": "DAX 40",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "cac",
+      "name": "CAC 40",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "ftse",
+      "name": "FTSE 100",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "ibex",
+      "name": "IBEX 35",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "mib",
+      "name": "FTSE MIB",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "smi",
+      "name": "SMI",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "aex",
+      "name": "AEX",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "stoxx600",
+      "name": "STOXX Europe 600",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "omx",
+      "name": "OMX Stockholm 30",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "bel20",
+      "name": "BEL 20",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     }
+    ],
+    "advancers": 11,
+    "decliners": 0,
+    "average_chg": 1.11,
+    "best": {
+     "name": "FTSE MIB",
+     "chg": 2.04
+    },
+    "worst": {
+     "name": "BEL 20",
+     "chg": 0.17
+    }
+   },
+   {
+    "region": "EMEA emerging",
+    "indices": 3,
+    "excluded": [],
+    "as_of": "2026-12-17",
+    "constituents": [
+     {
+      "key": "bist",
+      "name": "BIST 100",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "ta125",
+      "name": "TA-125",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "jse",
+      "name": "JSE All Share",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     }
+    ],
+    "advancers": 2,
+    "decliners": 1,
+    "average_chg": 0.69,
+    "best": {
+     "name": "BIST 100",
+     "chg": 1.72
+    },
+    "worst": {
+     "name": "JSE All Share",
+     "chg": -0.16
+    }
+   },
+   {
+    "region": "United States",
+    "indices": 6,
+    "excluded": [],
+    "as_of": "2026-12-17",
+    "constituents": [
+     {
+      "key": "spx",
+      "name": "S&P 500",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "ndx",
+      "name": "Nasdaq 100",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "dji",
+      "name": "Dow Jones Industrial",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "rut",
+      "name": "Russell 2000",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "mid",
+      "name": "S&P MidCap 400",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "nya",
+      "name": "NYSE Composite",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     }
+    ],
+    "advancers": 6,
+    "decliners": 0,
+    "average_chg": 2.61,
+    "best": {
+     "name": "Nasdaq 100",
+     "chg": 4.39
+    },
+    "worst": {
+     "name": "S&P MidCap 400",
+     "chg": 1.66
+    }
+   },
+   {
+    "region": "Canada and Latin America",
+    "indices": 3,
+    "excluded": [],
+    "as_of": "2026-12-17",
+    "constituents": [
+     {
+      "key": "ibov",
+      "name": "Bovespa",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "mexbol",
+      "name": "S&P/BMV IPC",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     },
+     {
+      "key": "tsx",
+      "name": "S&P/TSX",
+      "as_of": "2026-12-17",
+      "counted": true,
+      "market_status": "open",
+      "data_status": "available"
+     }
+    ],
+    "advancers": 3,
+    "decliners": 0,
+    "average_chg": 0.95,
+    "best": {
+     "name": "S&P/BMV IPC",
+     "chg": 1.14
+    },
+    "worst": {
+     "name": "S&P/TSX",
+     "chg": 0.84
+    }
+   }
+  ],
+  "advancers": 26,
+  "decliners": 8,
+  "as_of": "2026-12-17",
+  "best": {
+   "name": "Nasdaq 100",
+   "chg": 4.39
+  },
+  "worst": {
+   "name": "Straits Times",
+   "chg": -1.41
+  }
+ }
+}
