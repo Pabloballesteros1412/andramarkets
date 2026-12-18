@@ -771,3 +771,22 @@ _TECH = {"technicals": [{"key": "spx", "name": "S&P 500", "last": 7297.07,
 def test_14_corrected_wording_passes(sentence):
     ctx = claims.context(_TECH)
     assert claims.moving_averages("watching", sentence, _TECH, ctx) == []
+
+
+def test_a_sentence_still_failing_is_taken_out_not_the_note():
+    """From 15 to 17 December 2026 the note was held four times on one or
+    two sentences left after the rewrites."""
+    import verifiers
+    from verifiers.common import Failure
+    content = {"headline": "Stocks rose", "takeaways": ["One.", "Two."],
+               "europe": "Good one. Bad one.\n\nSecond paragraph.", "asia": "Only bad."}
+    fail = lambda sec, s: Failure("claims", "ranking", "m", sec, s)  # noqa: E731
+    out, gone = verifiers.drop_sentences(content, [
+        fail("europe", "Bad one."), fail("takeaways", "Two."),
+        fail("asia", "Only bad."), fail("headline", "Stocks rose")])
+    assert out["europe"] == "Good one.\n\nSecond paragraph."
+    assert out["takeaways"] == ["One."]
+    assert out["asia"] == "Only bad."              # a section is never emptied
+    assert out["headline"] == "Stocks rose"        # nor the headline cut
+    assert [d["section"] for d in gone] == ["europe", "takeaways"]
+    assert content["europe"] == "Good one. Bad one.\n\nSecond paragraph."

@@ -357,6 +357,22 @@ def main(argv: list[str] | None = None) -> int:
             log.exception("Rewrite %d failed.", retries)
         found = verifiers.verify_note(note.content, facts)
         rounds.append([f.as_dict() for f in found])
+    # A sentence still failing after the rewrites is taken out of the note
+    # rather than holding all of it (verifiers.drop_sentences).
+    dropped = []
+    for _ in range(3):
+        left = [f for f in found if f.severity != "warn"]
+        if not left:
+            break
+        content, gone = verifiers.drop_sentences(note.content, left)
+        if not gone:
+            break
+        note.content = content
+        dropped += gone
+        found = verifiers.verify_note(note.content, facts)
+    if dropped:
+        log.warning("Claim check: %d sentence(s) taken out of the note: %s", len(dropped),
+                    "; ".join(f"[{d['section']}] {d['sentence']}" for d in dropped))
     claim_failures = [f for f in found if f.severity != "warn"]
     warnings = [f for f in found if f.severity == "warn"]
     v_seconds += time.monotonic() - v0
@@ -422,6 +438,7 @@ def main(argv: list[str] | None = None) -> int:
     v_report = verifiers.build_report(date.isoformat(), checked, claim_failures + warnings,
                                       retries, held and live, reason, v_seconds)
     v_report["claim_rounds"] = rounds
+    v_report["dropped_sentences"] = dropped
     if held and live:
         return _hold(out_dir, date, facts, note.content, v_report, mail=not args.no_mail)
     if held:

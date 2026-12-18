@@ -9,9 +9,11 @@
     D  claims         every sentence of the note against the fact pack
 
 run_daily.py runs A, B and C on the fact pack before the model is called and
-D on the note after it. A failure of A, B or C on a key series, or a claim
-still failing after two rewrites, holds the note: nothing is composed, sent
-or published, and verification_report.json says why.
+D on the note after it. A failure of A, B or C on a key series holds the
+note: nothing is composed, sent or published, and verification_report.json
+says why. A sentence whose claim still fails after two rewrites is taken out
+of the note (drop_sentences); only one that cannot be taken out (the
+headline, or a section's last sentence) still holds it.
 """
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ from .common import (CLAIMS, CONSISTENCY, CROSS_SOURCE, FRESHNESS, KEY_SERIES,
                      ROW_BLOCKS, Failure)
 
 __all__ = ["Failure", "KEY_SERIES", "verify_facts", "verify_note", "blocking",
-           "accepted_series", "build_report", "summary"]
+           "accepted_series", "build_report", "summary", "drop_sentences"]
 
 
 def accepted_series() -> set[str]:
@@ -81,6 +83,45 @@ def verify_facts(facts: dict, second: dict | None = None,
 def verify_note(content: dict, facts: dict) -> list[Failure]:
     """D on the note."""
     return claims.verify(content, facts)
+
+
+def drop_sentences(content: dict, failures: list[Failure]) -> tuple[dict, list[dict]]:
+    """The note without the sentences that still fail the claim check.
+
+    From 15 to 17 December 2026 the note was held four evenings running on
+    one or two sentences left after the rewrites, true errors of the model
+    and false alarms of the check alike. A sentence that fails is now taken
+    out and the rest goes out. The headline is never cut, nor a section's
+    last sentence: those failures stay and hold the note."""
+    out, dropped = dict(content), []
+    for f in failures:
+        sec, sent = f.section, (f.sentence or "").strip()
+        v = out.get(sec)
+        if not sent or sec == "headline" or not v:
+            continue
+        if isinstance(v, list):
+            items = [str(i) for i in v]
+            hit = next((i for i, x in enumerate(items) if sent in x), None)
+            if hit is None:
+                continue
+            rest = " ".join(items[hit].replace(sent, "").split())
+            new = items[:hit] + ([rest] if rest else []) + items[hit + 1:]
+            if not new:
+                continue
+            out[sec] = new
+        else:
+            text = str(v)
+            if sent not in text:
+                continue
+            paras = [" ".join(p.replace(sent, "").split()) if sent in p else p
+                     for p in text.split("\n\n")]
+            paras = [p for p in paras if p.strip()]
+            if not paras:
+                continue
+            out[sec] = "\n\n".join(paras)
+        dropped.append({"section": sec, "sentence": sent, "check": f.check,
+                        "message": f.message})
+    return out, dropped
 
 
 def blocking(failures: list[Failure]) -> list[Failure]:

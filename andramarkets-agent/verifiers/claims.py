@@ -1095,8 +1095,17 @@ def calendar(section, sentence, facts, ctx) -> list[Failure]:
 
 
 # ------------------------------------------------------------ suspect series
+# "both WTI and Brent are marked suspect: we withhold the figures pending
+# review" names them to say they are not quoted. Run 258 held the 17
+# December 2026 note on that sentence after two rewrites.
+_WITHHELD = re.compile(r"\b(?:withh(?:o|e)ld\w*|not quoted|left out|excluded|"
+                       r"pending review|could not be (?:confirmed|checked|verified))\b", re.I)
+
+
 def suspect(section, sentence, facts, ctx) -> list[Failure]:
     out = []
+    if _WITHHELD.search(sentence) and not figures(sentence):
+        return out
     for s, e, key in instruments(sentence):
         r = ctx["rows"].get(key)
         if r and r.get("suspect"):

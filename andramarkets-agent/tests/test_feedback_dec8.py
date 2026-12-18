@@ -516,3 +516,21 @@ def test_false_rankings_of_17_december():
     bad = {"asia": "Japan's Nikkei 225 led the region with a 2.99% gain.",
            "europe": "Europe rose, led by the BEL 20 and the SMI."}
     assert [f.check for f in claims.verify(bad, facts)].count("ranking") == 3
+
+
+def test_a_suspect_series_named_only_to_withhold_it_passes():
+    """Run 258 held the 17 December 2026 note on "both WTI and Brent are
+    marked suspect: we withhold the figures pending review"."""
+    import json
+    from pathlib import Path
+
+    from verifiers import claims
+    facts = json.loads((Path(__file__).parent / "data" / "dec17_rankings.json").read_text())
+    facts["commodities"] = [{"key": "wti", "name": "WTI crude", "last": 81.51, "chg": 4.05,
+                             "date": "2026-12-17", "as_of": "2026-12-17", "suspect": True}]
+    ok = "Both WTI and Brent are marked suspect: we withhold the figures pending review."
+    bad = ("WTI rose 4.05% to 81.51, withheld pending review.", "WTI rose sharply.")
+    assert [f for f in claims.verify({"commodities": ok}, facts)
+            if f.check == "suspect_series"] == []
+    for b in bad:
+        assert [f.check for f in claims.verify({"commodities": b}, facts)].count("suspect_series") == 1
