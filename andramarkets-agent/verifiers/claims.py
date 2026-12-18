@@ -451,6 +451,9 @@ _GLOBAL = re.compile(r"\b(?:anywhere|in the world|worldwide|global set|"
 _REGIONAL = re.compile(r"\b(?:regional|region|regionwide|in Asia|in Europe|Asian|"
                        r"European|hemisphere)\b", re.I)
 _LED_BY = re.compile(r"\bled by\b", re.I)
+_LOCAL_SCOPE = re.compile(r"(?:\bthe US's|\bamong (?:the )?US\b|\bin the US\b|"
+                          r"\bUS (?:indices|benchmarks|print)|\bEurope's|\bAsia's|"
+                          r"\bregion's|\bin (?:Europe|Asia)\b)", re.I)
 _LED = re.compile(r"^(?:'s)?(?:\s+\w+)?\s+led\b")
 _SUPER = re.compile(
     r"\b(?:(?P<max>best|strongest|standout|top performer|biggest gain(?:er)?|largest gain(?:er)?|"
@@ -478,8 +481,11 @@ def _ordinal(n: int) -> str:
 
 
 def _rank(values: dict[str, float], key: str, largest: bool) -> int:
-    order = sorted(values, key=lambda k: values[k], reverse=largest)
-    return order.index(key) + 1
+    """1 + the number of strictly better values: indices tied on the figure
+    share a rank. The 17 December 2026 note called the SMI and the BEL 20
+    (+0.17% each) the weakest in Europe and was told the BEL 20 was 2nd."""
+    v = values[key]
+    return 1 + sum(1 for x in values.values() if (x > v if largest else x < v))
 
 
 def _fields(key: str, facts: dict, ctx) -> list[tuple[str, float, dict[str, float]]]:
@@ -545,7 +551,11 @@ def rankings(section, sentence, facts, ctx) -> list[Failure]:
                      phrase)
 
     for m in _LED_BY.finditer(sentence):
-        stop = re.search(r";|\.(?!\d)|, with | while | whereas | but | trailing ", sentence[m.end():])
+        # "led by the FTSE MIB's +2.04%, and the STOXX 600 broke a losing
+        # streak": the list of leaders ends where a new clause starts
+        # (17 December 2026).
+        stop = re.search(r";|\.(?!\d)|, with | and with |, and | while | whereas | but | trailing ",
+                         sentence[m.end():])
         end = m.end() + (stop.start() if stop else len(sentence))
         named = [k for s, e, k in found if m.end() <= s < end]
         # Only a list made of equity indices alone is a ranking of indices.
@@ -612,6 +622,12 @@ def rankings(section, sentence, facts, ctx) -> list[Failure]:
                      m.group(0))
             continue
         fields = _fields(key, facts, ctx)
+        # "the Nasdaq 100's +4.39% the best in any region globally and the
+        # S&P MidCap 400's +1.66% the US's weakest print": the global scope
+        # of one clause is not the scope of a superlative qualified as its
+        # own market's (17 December 2026).
+        local = _LOCAL_SCOPE.search(sentence[max(floor, m.start() - 30):m.end() + 30])
+        world = bool(_GLOBAL.search(sentence)) and not local
         picture = bool(re.match(r"\s+technical picture", sentence[m.end():], re.I))
         if picture:
             # "The weakest technical picture": the worst on every technical
@@ -1889,7 +1905,10 @@ def _state_path(sentence: str, m, ctx) -> str | None:
     if slope and _SIGN.search(after[:40]):
         return f"curve.{slope.group(1)}"
     subj = _before(instruments(sentence), m.start())
-    ma = _MA_SIDE.search(after)
+    # "the streak turned from -4 to +2, though it remains below its 50-day
+    # average": the average is in another clause (17 December 2026).
+    clause = re.search(r"[,;]|\b(?:though|although|but|while)\b", after)
+    ma = _MA_SIDE.search(after[:clause.start()] if clause else after)
     if subj and ma:
         return f"technicals.{subj[2]}.vs_ma{ma.group(2)}"
     if subj and _RUN.match(after):

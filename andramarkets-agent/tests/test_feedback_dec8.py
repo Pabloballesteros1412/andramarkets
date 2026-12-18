@@ -487,3 +487,32 @@ def test_second_worst_is_checked_as_second():
     for bad in ("The SMI's -2.87% dollar loss was the worst in the group on that basis.",
                 "The SMI's -2.87% dollar loss was the third worst in the group."):
         assert [f.check for f in claims.verify({"europe": bad}, facts)].count("ranking") == 1
+
+
+def test_false_rankings_of_17_december():
+    """Run 256 held the 17 December 2026 note on a sentence that named the
+    FTSE MIB as leader and the STOXX 600 in the next clause, and run 257 drew
+    three more false failures from the same checks."""
+    import json
+    from pathlib import Path
+
+    from verifiers import claims
+    facts = json.loads((Path(__file__).parent / "data" / "dec17_rankings.json").read_text())
+    ok = {
+        "takeaways": "Europe closed broadly higher with all 11 tracked indices up, led by "
+                     "the FTSE MIB's +2.04%, and the STOXX 600 broke a five-session losing "
+                     "streak with a +1.20% gain.",
+        "international": "All 11 benchmarks closed higher, led by Italy's FTSE MIB (+2.04%) "
+                         "and with Belgium's BEL 20 the laggard at just +0.17%. Europe rose, "
+                         "led by Italy's FTSE MIB (+2.04%), with Switzerland's SMI and "
+                         "Belgium's BEL 20 the weakest at +0.17% each. All six US indices "
+                         "rose, with the Nasdaq 100's +4.39% the best in any region globally "
+                         "and the S&P MidCap 400's +1.66% the US's weakest print.",
+        "equities": "The Russell 2000's streak turned from -4 to +2, though the small-cap "
+                    "index remains 2.93% below its 50-day average.",
+    }
+    got = [f for f in claims.verify(ok, facts) if f.check in ("ranking", "state_change")]
+    assert got == []
+    bad = {"asia": "Japan's Nikkei 225 led the region with a 2.99% gain.",
+           "europe": "Europe rose, led by the BEL 20 and the SMI."}
+    assert [f.check for f in claims.verify(bad, facts)].count("ranking") == 3
