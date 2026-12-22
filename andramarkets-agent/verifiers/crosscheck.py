@@ -97,6 +97,29 @@ def fetch_second_source(asof: dt.date) -> dict[str, pd.Series]:
     return {k: s for k, s in got.items() if not s.empty}
 
 
+# ICE's formula for the dollar index: the weight of each rate in its log
+# change. UUP paid its yearly distribution on 21 December 2026 (-2.62% at
+# the open, not yet booked as a dividend by the vendor) and the fund check
+# held the note three times on a dollar index that had moved -0.13%. With
+# the rates taken at 16:00 New York, the formula's change was within 0.03
+# points of the index at the median and 0.26 at most over the six months
+# to December 2026. When the fund disagrees, the formula decides.
+DXY_WEIGHTS = {"eurusd": -0.576, "usdjpy": 0.136, "gbpusd": -0.119,
+               "usdcad": 0.091, "usdsek": 0.042, "usdchf": 0.036}
+DXY_TOL = 0.4
+
+
+def _dxy_from_rates(rows: dict) -> float | None:
+    """The dollar index's session change (%) from its component rates; a
+    rate missing from the pack (USD/SEK) counts as unchanged."""
+    import math
+    have = {k: rows[k]["chg"] for k in DXY_WEIGHTS
+            if k in rows and rows[k].get("chg") is not None}
+    if "eurusd" not in have:
+        return None
+    return sum(DXY_WEIGHTS[k] * math.log(1 + v / 100) for k, v in have.items()) * 100
+
+
 def compare(facts: dict, second: dict[str, pd.Series]) -> tuple[list[Failure], dict]:
     """The key series against their funds, on the session change. Returns the
     failures and, per series, what was compared (for the report and the log)."""
@@ -115,6 +138,13 @@ def compare(facts: dict, second: dict[str, pd.Series]) -> tuple[list[Failure], d
         detail[key] = {"status": "suspect" if bad else "passed",
                        "date": day.date().isoformat(), "proxy": fund,
                        "chg": r["chg"], "second_chg": round(chg2, 2)}
+        if bad and key == "dxy":
+            est = _dxy_from_rates(rows)
+            if est is not None and abs(r["chg"] - est) <= DXY_TOL:
+                bad = False
+                detail[key].update(status="passed", formula_chg=round(est, 2),
+                                   note=f"{fund} disagreed; the index's own formula "
+                                        f"from its component rates agreed")
         if bad:
             out.append(Failure(
                 CROSS_SOURCE, "second_source",

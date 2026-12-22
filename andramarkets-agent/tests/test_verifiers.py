@@ -790,3 +790,26 @@ def test_a_sentence_still_failing_is_taken_out_not_the_note():
     assert out["headline"] == "Stocks rose"        # nor the headline cut
     assert [d["section"] for d in gone] == ["europe", "takeaways"]
     assert content["europe"] == "Good one. Bad one.\n\nSecond paragraph."
+
+
+def test_the_dollar_index_is_checked_on_its_formula_when_uup_disagrees():
+    """21 December 2026: UUP fell 2.62% on its yearly distribution, not yet
+    booked as a dividend, and the fund check held the note three times on a
+    dollar index that had moved -0.13%."""
+    rates = {"eurusd": 0.32, "usdjpy": -0.09, "gbpusd": 0.07, "usdchf": -0.36,
+             "usdcad": -0.34}
+
+    def pack(dxy):
+        fx = [{"key": "dxy", "name": "Dollar index", "chg": dxy, "last": 106.16,
+               "date": "2026-12-21", "as_of": "2026-12-21"}]
+        fx += [{"key": k, "name": k, "chg": v, "date": "2026-12-21", "as_of": "2026-12-21"}
+               for k, v in rates.items()]
+        return {"date": "2026-12-21", "fx": fx}
+
+    uup = {"dxy": pd.Series([30.49, 29.69], index=pd.to_datetime(["2026-12-18", "2026-12-21"]))}
+    found, detail = crosscheck.compare(pack(-0.13), uup)
+    assert found == [] and detail["dxy"]["status"] == "passed"
+    assert detail["dxy"]["formula_chg"] == -0.25
+    # a dollar index the formula does not back is still held
+    found, detail = crosscheck.compare(pack(2.0), uup)
+    assert [f.series for f in found] == ["dxy"] and detail["dxy"]["status"] == "suspect"
