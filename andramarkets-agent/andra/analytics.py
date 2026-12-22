@@ -186,8 +186,14 @@ def fresh_extremes(mf: MarketFrame) -> dict:
     if s.empty:
         return {"highs": [], "lows": [], "as_of": target}
     s = s[s["date"] == target]
-    return {"highs": s[s["last"] == s["high52"]]["name"].tolist()[:10],
-            "lows": s[s["last"] == s["low52"]]["name"].tolist()[:10],
+    # The Treasury curve's rows are named by tenor alone: "1 month" went out
+    # as a 52-week high on 16 and 21 December 2026 and the note read it as
+    # a stock index's one-month high.
+    ust = [i.key for i in BLOCKS["curve"]]
+    name = s["name"].where(~s.index.isin(ust),
+                           "US " + s["name"].str.replace(" ", "-") + " Treasury yield")
+    return {"highs": name[s["last"] == s["high52"]].tolist()[:10],
+            "lows": name[s["last"] == s["low52"]].tolist()[:10],
             "as_of": target}
 
 
