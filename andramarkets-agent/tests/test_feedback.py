@@ -381,3 +381,12 @@ def test_a_reading_left_as_fact_holds_the_note(facts):
 def test_the_writer_is_told_to_mark_readings():
     assert "we read this as" in narrative.SYSTEM and "FACT AND READING" in narrative.SYSTEM
     assert "we read this as" in fx.FX_SYSTEM            # the FX note inherits the rule
+
+
+def test_a_treasury_yield_at_its_extreme_is_named_as_one(mf):
+    # 16 and 21 December 2026: "1 month" went out as a 52-week high and the
+    # note gave the NZX 50 "its 1-, 3- and 6-month highs".
+    high = float(mf.px["ust1m"].iloc[:-1].tail(251).max())
+    at = _closing_at(mf, "ust1m", high + 0.05)
+    highs = fresh_extremes(at)["highs"]
+    assert "US 1-month Treasury yield" in highs and "1 month" not in highs

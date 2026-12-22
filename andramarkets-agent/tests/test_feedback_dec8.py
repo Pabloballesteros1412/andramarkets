@@ -534,3 +534,17 @@ def test_a_suspect_series_named_only_to_withhold_it_passes():
             if f.check == "suspect_series"] == []
     for b in bad:
         assert [f.check for f in claims.verify({"commodities": b}, facts)].count("suspect_series") == 1
+
+
+def test_an_earnings_date_carries_the_quarter_reported_not_the_last_one():
+    # 22 December 2026: the calendar gave Paychex, KB Home and Oracle Japan
+    # the quarter to August, ended 113 days before; they report the quarter
+    # to November.
+    rows = weekly.daily_calendar(dt.date(2026, 12, 21), dt.date(2026, 12, 22), _pages())
+    got = {e["event"]: e["reference_period"] for e in rows if e.get("eps_estimate")}
+    assert got["Paychex, Inc., PAYX"] == "quarter to Nov 2026"
+    assert got["KB Home, KBH"] == "quarter to Nov 2026"
+    assert weekly.reported_period("quarter to Nov 2026", "2026-12-17") == "quarter to Nov 2026"
+    assert weekly.reported_period("quarter to Oct 2026", "2026-11-23") == "quarter to Oct 2026"
+    assert weekly.reported_period("quarter to Dec 2026", "2026-12-22") is None
+    assert weekly.reported_period("quarter to Feb 2026", "2026-12-22") is None

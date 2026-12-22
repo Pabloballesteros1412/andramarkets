@@ -485,6 +485,33 @@ def previous_estimates(events: list[dict], pages: dict[str, str] | None = None) 
 
 _EPS = re.compile(r"Est\.? EPS\s*(-?\d+(?:\.\d+)?)")
 _QUARTER = re.compile(r"(?:quarter|half|year) (?:to|ending) \w+ \d{4}")
+_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+_SPAN = {"quarter": 3, "half": 6, "year": 12}
+
+
+def reported_period(text: str, release: str) -> str | None:
+    """The period a company reports on its release date. The calendar
+    sometimes names the period last reported instead: Paychex, KB Home and
+    Oracle Japan reporting on 22 December 2026 were given the quarter to
+    August, ended 113 days before, when they report the quarter to November.
+    No company reports a period more than 100 days after it ends, so such a
+    period is moved on by its own length; one ending after the release, or
+    still too old, is left out."""
+    m = re.fullmatch(r"(quarter|half|year) (to|ending) (\w{3})\w* (\d{4})", text)
+    if not m or m.group(3) not in _MONTHS:
+        return None
+    day = dt.date.fromisoformat(release)
+    n = int(m.group(4)) * 12 + _MONTHS.index(m.group(3))
+
+    def end(n):
+        first = dt.date(n // 12 + (n % 12 + 1) // 12, (n % 12 + 1) % 12 + 1, 1)
+        return first - dt.timedelta(days=1)
+    if (day - end(n)).days > 100:
+        n += _SPAN[m.group(1)]
+    if not 0 <= (day - end(n)).days <= 100:
+        return None
+    return f"{m.group(1)} {m.group(2)} {_MONTHS[n % 12]} {n // 12}"
 
 
 def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None = None,
@@ -525,7 +552,8 @@ def daily_calendar(session: dt.date, nxt: dt.date, pages: dict[str, str] | None 
             est = _EPS.search(r["previous"])
             quarter = _QUARTER.search(r["previous"])
             e.update(prior_period="", eps_estimate=est.group(1) if est else None,
-                     reference_period=quarter.group(0) if quarter else None)
+                     reference_period=reported_period(quarter.group(0), e["date"])
+                     if quarter else None)
     previous_estimates(out, pages)
     for e in out:
         e["values"] += _values(e["previous_estimate"] or "")
