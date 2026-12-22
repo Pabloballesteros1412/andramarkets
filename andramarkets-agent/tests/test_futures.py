@@ -318,13 +318,19 @@ def test_crude_goes_out_on_the_settlement_once_ice_has_it():
     assert detail["brent"]["status"] == "passed"
 
 
-def test_a_close_far_from_the_settlement_is_left_for_the_cross_check():
-    days = pd.to_datetime(["2026-12-10", "2026-12-11"])
-    df = pd.DataFrame({"wti": [81.91, 70.00]}, index=days)
-    df.attrs["contracts"] = {"wti": {"symbol": "CLF27", "last": 70.00, "prev": 81.91}}
-    data._on_settlement(df, {"CLF27": {"settle": 77.20, "prev": 81.91}}, dt.date(2026, 12, 11))
-    assert df["wti"].tolist() == [81.91, 70.00]
+def test_a_close_far_from_the_settlement_is_replaced_by_it():
+    # 18 December 2026: Brent read 0.51% from the settlement of BZG27 was
+    # left as read and the cross-check held the note twice.
+    days = pd.to_datetime(["2026-12-17", "2026-12-18"])
+    df = pd.DataFrame({"brent": [89.66, 88.00]}, index=days)
+    df.attrs["contracts"] = {"brent": {"symbol": "BZG27", "last": 88.00, "prev": 89.66}}
+    data._on_settlement(df, {"BZG27": {"settle": 88.45, "prev": 89.66}}, dt.date(2026, 12, 18))
+    assert df["brent"].tolist() == [89.66, 88.45]
+    _, detail = _settlement(_pack(88.45, 89.66), {"BZG27": {"settle": 88.45, "prev": 89.66}})
+    assert detail["brent"]["status"] == "passed"
     # nothing to do without a settlement, or before the session's row
+    df = pd.DataFrame({"wti": [81.91, 70.00]}, index=pd.to_datetime(["2026-12-10", "2026-12-11"]))
+    df.attrs["contracts"] = {"wti": {"symbol": "CLF27", "last": 70.00, "prev": 81.91}}
     data._on_settlement(df, None, dt.date(2026, 12, 11))
     data._on_settlement(df, {"CLF27": {"settle": 77.20, "prev": 81.91}}, dt.date(2026, 12, 12))
     assert df["wti"].tolist() == [81.91, 70.00]

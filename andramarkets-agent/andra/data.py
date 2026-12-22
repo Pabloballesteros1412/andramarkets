@@ -639,8 +639,12 @@ def _on_settlement(df: pd.DataFrame, settled: dict | None, asof: dt.date) -> Non
     settlement (limit 0.3). A close within LEVEL_TOL percent of the
     settlement of the same contract is that contract's last trade, and the
     settlement replaces it, with the settlement of the session before as
-    prev. A close further away is left as read, so the cross-check still
-    holds a vendor print that is wrong."""
+    prev.
+
+    The settlement is the exchange's own close of that contract, so it
+    replaces the vendor's close however far apart they are. On 18 December
+    2026 Brent was read 0.51% from the settlement of BZG27 (limit 0.5%), left
+    as read, and the cross-check held the note twice."""
     from andra.settlements import LEVEL_TOL
     day = pd.Timestamp(asof)
     for key, c in (df.attrs.get("contracts") or {}).items():
@@ -650,9 +654,8 @@ def _on_settlement(df: pd.DataFrame, settled: dict | None, asof: dt.date) -> Non
             continue
         if abs(s.iloc[-1] / got["settle"] - 1) * 100 > LEVEL_TOL:
             log.warning("%s: close %.2f is more than %.1f%% from the settlement of %s "
-                        "(%.2f): left as read.", key, s.iloc[-1], LEVEL_TOL,
+                        "(%.2f): the settlement is used.", key, s.iloc[-1], LEVEL_TOL,
                         c["symbol"], got["settle"])
-            continue
         if s.iloc[-1] != got["settle"] or s.iloc[-2] != got["prev"]:
             log.info("%s: on the settlement of %s, %.2f (prev %.2f), in place of "
                      "%.2f (prev %.2f).", key, c["symbol"], got["settle"], got["prev"],
