@@ -1,0 +1,664 @@
+{
+ "date": "2026-12-24",
+ "export_at": "2026-12-25T00:32:02Z",
+ "labels": {
+  "curve.2s10s": "positive",
+  "curve.3m10y": "positive",
+  "curve.5s30s": "positive",
+  "curve.move_type": "long end higher, front end unchanged (bear steepening)",
+  "risk_barometer": "Constructive",
+  "technicals.btc.ma50_vs_ma200": "below",
+  "technicals.btc.streak": "up",
+  "technicals.btc.vs_ma200": "below",
+  "technicals.btc.vs_ma50": "below",
+  "technicals.dxy.ma50_vs_ma200": "above",
+  "technicals.dxy.streak": "down",
+  "technicals.dxy.vs_ma200": "above",
+  "technicals.dxy.vs_ma50": "above",
+  "technicals.ftse.ma50_vs_ma200": "above",
+  "technicals.ftse.streak": "up",
+  "technicals.ftse.vs_ma200": "above",
+  "technicals.ftse.vs_ma50": "above",
+  "technicals.gold.ma50_vs_ma200": "below",
+  "technicals.gold.streak": "up",
+  "technicals.gold.vs_ma200": "below",
+  "technicals.gold.vs_ma50": "below",
+  "technicals.hsi.ma50_vs_ma200": "below",
+  "technicals.hsi.streak": "up",
+  "technicals.hsi.vs_ma200": "below",
+  "technicals.hsi.vs_ma50": "below",
+  "technicals.ibov.ma50_vs_ma200": "below",
+  "technicals.ibov.streak": "up",
+  "technicals.ibov.vs_ma200": "below",
+  "technicals.ibov.vs_ma50": "below",
+  "technicals.ndx.ma50_vs_ma200": "below",
+  "technicals.ndx.streak": "up",
+  "technicals.ndx.vs_ma200": "below",
+  "technicals.ndx.vs_ma50": "above",
+  "technicals.nifty.ma50_vs_ma200": "above",
+  "technicals.nifty.streak": "down",
+  "technicals.nifty.vs_ma200": "above",
+  "technicals.nifty.vs_ma50": "above",
+  "technicals.nky.ma50_vs_ma200": "below",
+  "technicals.nky.streak": "down",
+  "technicals.nky.vs_ma200": "below",
+  "technicals.nky.vs_ma50": "below",
+  "technicals.rut.ma50_vs_ma200": "below",
+  "technicals.rut.streak": "up",
+  "technicals.rut.vs_ma200": "below",
+  "technicals.rut.vs_ma50": "below",
+  "technicals.shcomp.ma50_vs_ma200": "below",
+  "technicals.shcomp.streak": "up",
+  "technicals.shcomp.vs_ma200": "below",
+  "technicals.shcomp.vs_ma50": "below",
+  "technicals.spx.ma50_vs_ma200": "above",
+  "technicals.spx.streak": "up",
+  "technicals.spx.vs_ma200": "above",
+  "technicals.spx.vs_ma50": "above",
+  "technicals.stoxx600.ma50_vs_ma200": "above",
+  "technicals.stoxx600.streak": "up",
+  "technicals.stoxx600.vs_ma200": "above",
+  "technicals.stoxx600.vs_ma50": "above",
+  "technicals.wti.ma50_vs_ma200": "below",
+  "technicals.wti.streak": "down",
+  "technicals.wti.vs_ma200": "below",
+  "technicals.wti.vs_ma50": "below"
+ },
+ "series": {
+  "aex": {
+   "as_of": "2026-12-24",
+   "last": 1137.76,
+   "snapshot_at": null
+  },
+  "aluminium": {
+   "as_of": "2026-12-24",
+   "last": 2700.75,
+   "snapshot_at": null
+  },
+  "asx": {
+   "as_of": "2026-12-24",
+   "last": 9026.9,
+   "snapshot_at": null
+  },
+  "audusd": {
+   "as_of": "2026-12-24",
+   "last": 0.6518,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "be10y": {
+   "as_of": "2026-12-24",
+   "last": 2.17,
+   "snapshot_at": null
+  },
+  "be5y": {
+   "as_of": "2026-12-24",
+   "last": 2.16,
+   "snapshot_at": null
+  },
+  "bel20": {
+   "as_of": "2026-12-24",
+   "last": 6235.67,
+   "snapshot_at": null
+  },
+  "bist": {
+   "as_of": "2026-12-24",
+   "last": 11094.44,
+   "snapshot_at": null
+  },
+  "bkln": {
+   "as_of": "2026-12-24",
+   "last": 20.49,
+   "snapshot_at": null
+  },
+  "bono10": {
+   "as_of": "2026-12-21",
+   "last": 3.74,
+   "snapshot_at": null
+  },
+  "brent": {
+   "as_of": "2026-12-24",
+   "last": 90.8,
+   "snapshot_at": null
+  },
+  "btc": {
+   "as_of": "2026-12-24",
+   "last": 48569.43,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "bund10": {
+   "as_of": "2026-12-23",
+   "last": 3.32,
+   "snapshot_at": null
+  },
+  "cac": {
+   "as_of": "2026-12-24",
+   "last": 8382.2,
+   "snapshot_at": null
+  },
+  "cgb10": {
+   "as_of": "2026-12-23",
+   "last": 3.73,
+   "snapshot_at": null
+  },
+  "cocoa": {
+   "as_of": "2026-12-24",
+   "last": 5692.0,
+   "snapshot_at": null
+  },
+  "coffee": {
+   "as_of": "2026-12-24",
+   "last": 293.15,
+   "snapshot_at": null
+  },
+  "copper": {
+   "as_of": "2026-12-24",
+   "last": 5.51,
+   "snapshot_at": null
+  },
+  "corn": {
+   "as_of": "2026-12-24",
+   "last": 445.75,
+   "snapshot_at": null
+  },
+  "dax": {
+   "as_of": "2026-12-23",
+   "last": 26305.62,
+   "snapshot_at": null
+  },
+  "dji": {
+   "as_of": "2026-12-24",
+   "last": 50539.15,
+   "snapshot_at": null
+  },
+  "dxy": {
+   "as_of": "2026-12-24",
+   "last": 106.06,
+   "snapshot_at": null
+  },
+  "emb": {
+   "as_of": "2026-12-24",
+   "last": 89.96,
+   "snapshot_at": null
+  },
+  "eth": {
+   "as_of": "2026-12-24",
+   "last": 1544.56,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "eurusd": {
+   "as_of": "2026-12-24",
+   "last": 1.0707,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "ftse": {
+   "as_of": "2026-12-24",
+   "last": 10938.0,
+   "snapshot_at": null
+  },
+  "fwd5y5y": {
+   "as_of": "2026-12-24",
+   "last": 2.18,
+   "snapshot_at": null
+  },
+  "gbpusd": {
+   "as_of": "2026-12-24",
+   "last": 1.2791,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "gilt10": {
+   "as_of": "2026-12-17",
+   "last": 5.0,
+   "snapshot_at": null
+  },
+  "gold": {
+   "as_of": "2026-12-24",
+   "last": 3646.7,
+   "snapshot_at": null
+  },
+  "hsi": {
+   "as_of": "2026-12-24",
+   "last": 22697.41,
+   "snapshot_at": null
+  },
+  "hyg": {
+   "as_of": "2026-12-24",
+   "last": 76.37,
+   "snapshot_at": null
+  },
+  "ibex": {
+   "as_of": "2026-12-24",
+   "last": 19532.3,
+   "snapshot_at": null
+  },
+  "ibov": {
+   "as_of": "2026-12-23",
+   "last": 166987.0,
+   "snapshot_at": null
+  },
+  "ief": {
+   "as_of": "2026-12-24",
+   "last": 90.73,
+   "snapshot_at": null
+  },
+  "iwd": {
+   "as_of": "2026-12-24",
+   "last": 256.12,
+   "snapshot_at": null
+  },
+  "iwf": {
+   "as_of": "2026-12-24",
+   "last": 114.2,
+   "snapshot_at": null
+  },
+  "jgb10": {
+   "as_of": "2026-12-23",
+   "last": 2.77,
+   "snapshot_at": null
+  },
+  "jkse": {
+   "as_of": "2026-12-23",
+   "last": 5189.21,
+   "snapshot_at": null
+  },
+  "jnk": {
+   "as_of": "2026-12-24",
+   "last": 91.46,
+   "snapshot_at": null
+  },
+  "jse": {
+   "as_of": "2026-12-24",
+   "last": 111711.46,
+   "snapshot_at": null
+  },
+  "klci": {
+   "as_of": "2026-12-24",
+   "last": 1547.52,
+   "snapshot_at": null
+  },
+  "kospi": {
+   "as_of": "2026-12-24",
+   "last": 5246.43,
+   "snapshot_at": null
+  },
+  "lqd": {
+   "as_of": "2026-12-24",
+   "last": 103.04,
+   "snapshot_at": null
+  },
+  "mexbol": {
+   "as_of": "2026-12-24",
+   "last": 70820.65,
+   "snapshot_at": null
+  },
+  "mib": {
+   "as_of": "2026-12-23",
+   "last": 51193.0,
+   "snapshot_at": null
+  },
+  "mid": {
+   "as_of": "2026-12-24",
+   "last": 3603.07,
+   "snapshot_at": null
+  },
+  "move": {
+   "as_of": "2026-12-24",
+   "last": 82.73,
+   "snapshot_at": null
+  },
+  "mtum": {
+   "as_of": "2026-12-24",
+   "last": 67.46,
+   "snapshot_at": null
+  },
+  "natgas": {
+   "as_of": "2026-12-24",
+   "last": 3.44,
+   "snapshot_at": null
+  },
+  "ndx": {
+   "as_of": "2026-12-24",
+   "last": 28003.51,
+   "snapshot_at": null
+  },
+  "nifty": {
+   "as_of": "2026-12-24",
+   "last": 25280.4,
+   "snapshot_at": null
+  },
+  "nky": {
+   "as_of": "2026-12-23",
+   "last": 60196.63,
+   "snapshot_at": null
+  },
+  "nya": {
+   "as_of": "2026-12-24",
+   "last": 23745.47,
+   "snapshot_at": null
+  },
+  "nz50": {
+   "as_of": "2026-12-24",
+   "last": 14513.0,
+   "snapshot_at": null
+  },
+  "nzdusd": {
+   "as_of": "2026-12-24",
+   "last": 0.5393,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "omx": {
+   "as_of": "2026-12-23",
+   "last": 3364.91,
+   "snapshot_at": null
+  },
+  "palladium": {
+   "as_of": "2026-12-24",
+   "last": 929.6,
+   "snapshot_at": null
+  },
+  "platinum": {
+   "as_of": "2026-12-24",
+   "last": 1378.4,
+   "snapshot_at": null
+  },
+  "qual": {
+   "as_of": "2026-12-24",
+   "last": 54.57,
+   "snapshot_at": null
+  },
+  "real10y": {
+   "as_of": "2026-12-24",
+   "last": 2.87,
+   "snapshot_at": null
+  },
+  "rsp": {
+   "as_of": "2026-12-24",
+   "last": 217.85,
+   "snapshot_at": null
+  },
+  "rut": {
+   "as_of": "2026-12-24",
+   "last": 2701.4,
+   "snapshot_at": null
+  },
+  "sensex": {
+   "as_of": "2026-12-24",
+   "last": 82141.19,
+   "snapshot_at": null
+  },
+  "shcomp": {
+   "as_of": "2026-12-24",
+   "last": 3583.72,
+   "snapshot_at": null
+  },
+  "silver": {
+   "as_of": "2026-12-24",
+   "last": 42.75,
+   "snapshot_at": null
+  },
+  "skew": {
+   "as_of": "2026-12-24",
+   "last": 152.37,
+   "snapshot_at": null
+  },
+  "smi": {
+   "as_of": "2026-12-23",
+   "last": 15090.84,
+   "snapshot_at": null
+  },
+  "sol": {
+   "as_of": "2026-12-24",
+   "last": 60.27,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "soybean": {
+   "as_of": "2026-12-24",
+   "last": 1279.0,
+   "snapshot_at": null
+  },
+  "spx": {
+   "as_of": "2026-12-24",
+   "last": 7430.93,
+   "snapshot_at": null
+  },
+  "sti": {
+   "as_of": "2026-12-24",
+   "last": 4825.7,
+   "snapshot_at": null
+  },
+  "stoxx600": {
+   "as_of": "2026-12-24",
+   "last": 658.61,
+   "snapshot_at": null
+  },
+  "sugar": {
+   "as_of": "2026-12-24",
+   "last": 17.5,
+   "snapshot_at": null
+  },
+  "sx5e": {
+   "as_of": "2026-12-24",
+   "last": 6257.19,
+   "snapshot_at": null
+  },
+  "ta125": {
+   "as_of": "2026-12-24",
+   "last": 4165.76,
+   "snapshot_at": null
+  },
+  "tlt": {
+   "as_of": "2026-12-24",
+   "last": 79.67,
+   "snapshot_at": null
+  },
+  "tsx": {
+   "as_of": "2026-12-24",
+   "last": 35460.25,
+   "snapshot_at": null
+  },
+  "twii": {
+   "as_of": "2026-12-24",
+   "last": 38040.02,
+   "snapshot_at": null
+  },
+  "usdbrl": {
+   "as_of": "2026-12-24",
+   "last": 5.6452,
+   "snapshot_at": null
+  },
+  "usdcad": {
+   "as_of": "2026-12-24",
+   "last": 1.4349,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "usdchf": {
+   "as_of": "2026-12-24",
+   "last": 0.8626,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "usdcny": {
+   "as_of": "2026-12-24",
+   "last": 6.6693,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "usdinr": {
+   "as_of": "2026-12-24",
+   "last": 92.849,
+   "snapshot_at": null
+  },
+  "usdjpy": {
+   "as_of": "2026-12-24",
+   "last": 161.912,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "usdkrw": {
+   "as_of": "2026-12-24",
+   "last": 1333.0601,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "usdmxn": {
+   "as_of": "2026-12-24",
+   "last": 19.846,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "usdtry": {
+   "as_of": "2026-12-24",
+   "last": 51.6112,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "usdzar": {
+   "as_of": "2026-12-24",
+   "last": 17.7174,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  },
+  "usmv": {
+   "as_of": "2026-12-24",
+   "last": 103.22,
+   "snapshot_at": null
+  },
+  "ust10y": {
+   "as_of": "2026-12-24",
+   "last": 5.04,
+   "snapshot_at": null
+  },
+  "ust1m": {
+   "as_of": "2026-12-24",
+   "last": 4.35,
+   "snapshot_at": null
+  },
+  "ust1y": {
+   "as_of": "2026-12-24",
+   "last": 4.77,
+   "snapshot_at": null
+  },
+  "ust20y": {
+   "as_of": "2026-12-24",
+   "last": 5.46,
+   "snapshot_at": null
+  },
+  "ust2y": {
+   "as_of": "2026-12-24",
+   "last": 4.85,
+   "snapshot_at": null
+  },
+  "ust30y": {
+   "as_of": "2026-12-24",
+   "last": 5.43,
+   "snapshot_at": null
+  },
+  "ust3m": {
+   "as_of": "2026-12-24",
+   "last": 4.46,
+   "snapshot_at": null
+  },
+  "ust3y": {
+   "as_of": "2026-12-24",
+   "last": 4.85,
+   "snapshot_at": null
+  },
+  "ust5y": {
+   "as_of": "2026-12-24",
+   "last": 4.86,
+   "snapshot_at": null
+  },
+  "ust6m": {
+   "as_of": "2026-12-24",
+   "last": 4.66,
+   "snapshot_at": null
+  },
+  "ust7y": {
+   "as_of": "2026-12-24",
+   "last": 4.93,
+   "snapshot_at": null
+  },
+  "vix": {
+   "as_of": "2026-12-24",
+   "last": 14.82,
+   "snapshot_at": null
+  },
+  "vix3m": {
+   "as_of": "2026-12-24",
+   "last": 18.71,
+   "snapshot_at": null
+  },
+  "vix9d": {
+   "as_of": "2026-12-24",
+   "last": 11.71,
+   "snapshot_at": null
+  },
+  "vvix": {
+   "as_of": "2026-12-24",
+   "last": 79.12,
+   "snapshot_at": null
+  },
+  "wheat": {
+   "as_of": "2026-12-24",
+   "last": 550.25,
+   "snapshot_at": null
+  },
+  "wti": {
+   "as_of": "2026-12-24",
+   "last": 80.93,
+   "snapshot_at": null
+  },
+  "xlb": {
+   "as_of": "2026-12-24",
+   "last": 49.73,
+   "snapshot_at": null
+  },
+  "xlc": {
+   "as_of": "2026-12-24",
+   "last": 118.03,
+   "snapshot_at": null
+  },
+  "xle": {
+   "as_of": "2026-12-24",
+   "last": 62.08,
+   "snapshot_at": null
+  },
+  "xlf": {
+   "as_of": "2026-12-24",
+   "last": 56.1,
+   "snapshot_at": null
+  },
+  "xli": {
+   "as_of": "2026-12-24",
+   "last": 169.66,
+   "snapshot_at": null
+  },
+  "xlk": {
+   "as_of": "2026-12-24",
+   "last": 167.56,
+   "snapshot_at": null
+  },
+  "xlp": {
+   "as_of": "2026-12-24",
+   "last": 89.01,
+   "snapshot_at": null
+  },
+  "xlre": {
+   "as_of": "2026-12-24",
+   "last": 45.17,
+   "snapshot_at": null
+  },
+  "xlu": {
+   "as_of": "2026-12-24",
+   "last": 43.69,
+   "snapshot_at": null
+  },
+  "xlv": {
+   "as_of": "2026-12-24",
+   "last": 181.48,
+   "snapshot_at": null
+  },
+  "xly": {
+   "as_of": "2026-12-24",
+   "last": 119.01,
+   "snapshot_at": null
+  },
+  "xrp": {
+   "as_of": "2026-12-24",
+   "last": 0.7995,
+   "snapshot_at": "2026-12-24T16:00:00-05:00"
+  }
+ }
+}
